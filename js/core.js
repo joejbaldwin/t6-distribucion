@@ -98,6 +98,7 @@ function stationHTML(st, idx) {
   return `<section class="station s${st.s}" id="st-${st.id}">
     <div class="st-head"><span class="st-num">${st.s}.${idx + 1}</span><h2>${st.title}</h2></div>
     <div class="one">${st.one}</div>
+    ${(T6.labRefs?.[st.id] || []).length ? `<div class="labrefs">🧪 En la práctica: ${T6.labRefs[st.id].map(([l, h, t]) => `<a href="${h}"><b>${l}</b> ${t}</a>`).join('')}</div>` : ''}
     ${st.body()}
     ${st.warn ? `<div class="warnbox"><b>Ojo:</b> ${st.warn}</div>` : ''}
     ${chuletaHTML(st.chuleta)}

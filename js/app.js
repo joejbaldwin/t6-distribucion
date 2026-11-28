@@ -22,12 +22,13 @@ T6.pages.session = n => {
     <div class="drawer-ss">${T6.sessions.map(x => `<a class="s${x.n} ${x.n === n ? 'on' : ''}" href="#/s/${x.n}">S${x.n}</a>`).join('')}</div>
     <div class="tt">${se.title}</div>
     ${sts.map((s, i) => `<a href="#/s/${n}/${s.id}"><span>${n}.${i + 1}</span>${s.title}</a>`).join('')}
-    <a href="#/s/${n}/pr"><span>PR${n}</span>Práctica</a>
+    <a href="#/s/${n}/pr"><span>PR${n}</span>Práctica · ${se.pr.split(' · ')[1]}</a>
+    ${(pr.steps || []).map(([id, t], i) => `<a class="sub" href="#/s/${n}/pr-${id}"><span>${i + 1}</span>${t}</a>`).join('')}
   </aside><div class="scrim"></div>
   <article class="lesson">
     <header class="shead"><div class="tiny">Sesión ${n}</div><h1>${se.title}</h1></header>
     ${sts.map(stationHTML).join('')}
-    <section class="station" id="st-pr"><div class="st-head"><span class="st-num">PR${n}</span><h2>${se.pr.split(' · ')[1]}</h2></div>
+    <section class="station lab" id="st-pr"><div class="st-head"><span class="st-num">PR${n}</span><h2>${se.pr.split(' · ')[1]}</h2></div><div class="tiny t3" style="margin:-6px 0 10px">Caso práctico · práctica oficial de la sesión ${n}</div>
       ${pr.body()}
       <div class="blk"><h4>Preguntas para reflexionar</h4>${pr.reflect.map(([q, a], i) => openQHTML(q, a, `rf${n}-${i}`)).join('')}</div></section>
     <nav class="pager">
@@ -68,6 +69,7 @@ function route() {
     if (lastPage !== key) {
       main.innerHTML = T6.pages.session(n); mountDrawer(main);
       T6.stations.filter(s => s.s === n).forEach(st => { try { st.mount($('#st-' + st.id)); } catch (err) { console.error(st.id, err); } });
+      try { T6.pr[n].mount?.($('#st-pr')); } catch (err) { console.error('pr' + n, err); }
     }
   } else if (parts[0] === 'chuleta') { key = 'chuleta'; main.innerHTML = T6.pages.chuleta(); T6.mounts.chuleta(main); }
   else if (parts[0] === 'practica') { key = 'practica'; const tab = parts[1] || 'oficial'; main.innerHTML = T6.pages.practica(tab); T6.mounts.practica(main, tab); }

@@ -38,7 +38,7 @@ T6.mounts.chuleta = root => {
 
 /* ---------- Practicar ---------- */
 T6.pages.practica = (tab = 'oficial') => `<h1>Practicar</h1>
-  <div class="ptabs">${[['oficial', 'Ejercicios oficiales'], ['reflex', 'Preguntas para reflexionar'], ['simulacro', 'Simulacro'], ['flash', 'Flashcards']].map(([k, l]) => `<a class="btn ${tab === k ? 'on' : ''}" href="#/practica/${k}">${l}</a>`).join('')}</div>
+  <div class="ptabs">${[['oficial', 'Ejercicios oficiales'], ['simulacro', 'Simulacro EC3'], ['reflex', 'Preguntas para reflexionar'], ['flash', 'Flashcards']].map(([k, l]) => `<a class="btn ${tab === k ? 'on' : ''}" href="#/practica/${k}">${l}</a>`).join('')}</div>
   <div id="ptab"></div>`;
 T6.mounts.practica = (root, tab = 'oficial') => {
   const box = $('#ptab', root);
@@ -56,26 +56,6 @@ function questionPool() {
   T6.official.test.forEach(q => p.push({ ...q, q: q.q.replace(/^\d+\.\s*/, ''), train: false }));
   return p;
 }
-function mountSim(box) {
-  box.innerHTML = `<div class="row"><span class="small">Preguntas</span>${segHTML('n', [['10', '10'], ['15', '15'], ['25', '25']], '15')}<span class="small">Tiempo</span>${segHTML('t', [['0', 'sin límite'], ['15', '15 min'], ['30', '30 min']], '15')}<button class="btn pri" data-go>Empezar</button></div><div class="simbody"></div>`;
-  let n = 15, t = 15, timer = null; onSeg(box, 'n', v => n = +v); onSeg(box, 't', v => t = +v);
-  $('[data-go]', box).addEventListener('click', () => {
-    clearInterval(timer); const qs = shuffle(questionPool()).slice(0, n); const sb = $('.simbody', box);
-    sb.innerHTML = `<div class="simhead"><span class="timer">${t ? t + ':00' : ''}</span><button class="btn pri" data-fin>Corregir</button></div>` +
-      qs.map((q, i) => { const ord = shuffle(q.o.map((_, k) => k)); return `<div class="qz" data-i="${i}"><div class="q">${i + 1}. ${q.q}</div><div class="opts">${ord.map(k => `<label class="opt" style="display:flex;gap:8px;align-items:center"><input type="radio" name="sq${i}" value="${k}"> <span>${q.o[k]}</span></label>`).join('')}</div><div class="why">${q.why || ''}</div></div>`; }).join('');
-    const end = () => { clearInterval(timer); let ok = 0; const bad = new Set();
-      qs.forEach((q, i) => { const el = $(`[data-i="${i}"]`, sb); const sel = $('input:checked', el); const good = sel && +sel.value === q.a; ok += good ? 1 : 0;
-        if (!good && q.st) bad.add(q.st);
-        $$('label', el).forEach(l => { const v = +$('input', l).value; if (v === q.a) l.classList.add('right'); else if (sel && +sel.value === v) l.classList.add('wrong'); $('input', l).disabled = true; });
-        const w = $('.why', el); w.innerHTML = (good ? '✓ ' : '✗ ') + w.innerHTML; w.classList.add('show', good ? 'r' : 'w'); });
-      $('[data-fin]', sb).disabled = true;
-      sb.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-top:12px"><h2>${ok}/${n}</h2>${bad.size ? `<p class="small">Repasa: ${[...bad].map(s => `<a href="${stLink(s)}">${stName(s)}</a>`).join(' · ')}</p>` : ''}</div>`);
-      window.scrollTo({ top: 0, behavior: 'smooth' }); };
-    $('[data-fin]', sb).addEventListener('click', end);
-    if (t) { let s = t * 60; timer = setInterval(() => { s--; const el = $('.timer', sb); if (!el) return clearInterval(timer); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s <= 0) { toast('Tiempo'); end(); } }, 1000); }
-  });
-}
-
 function mountFlash(box) {
   const deck = T6.stations.flatMap(st => st.chuleta.map(([f, b]) => ({ f, b, st })));
   let filt = 'all', queue = [];
