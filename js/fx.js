@@ -56,6 +56,7 @@ function travel(from, to, o = {}) {
   const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
   const col = o.color || getComputedStyle(from).getPropertyValue('--acc').trim() || '#0f766e';
   const d = document.createElement('div'); d.className = 'packet'; d.style.background = col; if (o.label) { d.textContent = o.label; d.classList.add('lbl'); }
+  if (o.soft) { d.classList.add('soft'); d.style.background = ''; d.style.setProperty('--pk', col); }
   document.body.appendChild(d);
   const x0 = a.left + a.width / 2 + scrollX, y0 = a.top + a.height / 2 + scrollY, x1 = b.left + b.width / 2 + scrollX, y1 = b.top + b.height / 2 + scrollY;
   const mx = (x0 + x1) / 2, my = Math.min(y0, y1) - (o.arc ?? 28);

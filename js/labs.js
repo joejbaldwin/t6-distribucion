@@ -63,6 +63,11 @@ T6.pr[1] = {
     ${trapBox('El clúster de la práctica no tiene réplicas: si cae un nodo, <b>nadie puede asumir sus slots</b>. El reparto uniforme es entre claves <b>distintas</b>; una misma clave nunca se reparte.')}`)}
 
   ${lstep('p2', 2, 'MongoDB: shard key de baja vs alta cardinalidad', `
+    <div class="sim ks" data-sim="ks"><div class="tiny t3">Espacio de claves <code>usuario_id</code> 1–500, cortado en <b>chunks</b>; cada chunk pertenece a un <b>shard</b>. Clic en un chunk para moverlo: cambia de shard, no de rango.</div>
+      <div class="ksstrip">${['MinKey, 125', '125, 250', '250, 375', '375, MaxKey'].map((r, i) => `<button class="ksc" data-i="${i}"><b>Chunk ${i + 1}</b><span>[ ${r} )</span></button>`).join('')}<i class="ksm"></i></div>
+      <svg viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path/><path/><path/><path/></svg>
+      <div class="ksshards">${[1, 2].map(s => `<div class="kss" data-s="${s}"><b>shard${s}set</b> <span></span></div>`).join('')}</div>
+      <input type="range" min="1" max="500" value="310" aria-label="usuario_id"><div class="cap"></div></div>
     ${cmdBox('pr1-sharding.js (lo esencial)', `sh.enableSharding("tienda")
 db.pedidos_baja.createIndex({ estado: 1 })                 <span class="c">// índice que EMPIECE por la shard key</span>
 db.pedidos_alta.createIndex({ usuario_id: 1, _id: 1 })
@@ -70,9 +75,10 @@ sh.shardCollection("tienda.pedidos_baja", { estado: 1 })                <span cl
 sh.shardCollection("tienda.pedidos_alta", { usuario_id: 1, _id: 1 })    <span class="c">// 500 usuarios + _id → la buena</span>
 sh.splitAt("tienda.pedidos_alta", { usuario_id: 125, _id: MinKey })     <span class="c">// cortar un chunk</span>
 sh.moveChunk("tienda.pedidos_alta", { usuario_id: 300, _id: MinKey }, destino)   <span class="c">// moverlo</span>`)}
-    <div class="sim" data-sim="mongo"><div class="mcap cap"></div><div class="mpanels"></div><div class="bar"></div></div>
+    <div data-sim="mongo"><div class="sim mtop"><div class="mcap cap"></div><div class="mcom"></div><div class="mcmds"></div><div class="bar"></div></div>
+      <div class="sim mbot"><div class="mpanels"></div></div></div>
     ${lookBox('<code>pedidos_baja</code> acaba con <b>el 100 % en un shard</b>; <code>pedidos_alta</code>, con 2 + 2 chunks y ≈ 50/50. Al final, el script intenta mover el chunk de «pendiente» y MongoDB se lo niega.')}
-    ${whyBox('Un chunk es un <b>rango de valores de la shard key</b>. Todos los documentos con el mismo valor tienen que vivir en el mismo chunk, así que con 4 estados hay como mucho 4 chunks, y el de «pendiente» (90 %) <b>no se puede cortar ni mover</b> (pesa más que el tamaño máximo de chunk). Con <code>usuario_id</code> (+ <code>_id</code>) hay cientos de puntos de corte.')}
+    ${whyBox('Un chunk es un <b>rango de valores de la shard key</b>. Todos los documentos con el mismo valor tienen que vivir en el mismo chunk, así que con 4 estados hay como mucho 4 chunks, y los documentos de «pendiente» (90 %) <b>no se pueden repartir</b>: no hay dónde cortar entre ellos y juntos pesan más que el tamaño máximo de chunk. Con <code>usuario_id</code> (+ <code>_id</code>) hay cientos de puntos de corte.')}
     ${trapBox('Una shard key <b>hasheada</b> no arregla la baja cardinalidad: el mismo valor da el mismo hash (salió en la EC2). La práctica usa dos colecciones porque la shard key de una colección ya fragmentada no se cambia sin más.')}`)}
 
   ${lstep('p3', 3, 'Cassandra: ONE, QUORUM y ALL con RF = 3', `
@@ -83,10 +89,10 @@ CREATE TABLE IF NOT EXISTS pedidos (usuario TEXT, id UUID, producto TEXT, total 
 <span class="k">CONSISTENCY ONE;</span>     INSERT INTO pedidos (...) VALUES ('Ana', uuid(), 'Camiseta', 15.00);
 <span class="k">CONSISTENCY QUORUM;</span>  INSERT INTO pedidos (...) VALUES ('Bob', uuid(), 'Pantalón', 30.00);
 <span class="k">CONSISTENCY ALL;</span>     INSERT INTO pedidos (...) VALUES ('Carlos', uuid(), 'Zapatos', 50.00);`)}
-    <div class="sim" data-sim="cl"><div class="sim-ctrl">${segHTML('op', [['w', 'INSERT'], ['r', 'SELECT']], 'w')}${segHTML('cl', [['1', 'ONE'], ['2', 'QUORUM'], ['3', 'ALL']], '2')}<button class="btn sm pri" data-a="run">▶ Ejecutar</button><span class="lbl">Clic en cassandra2/3 para tumbarlo</span></div>
+    <div class="sim" data-sim="cl"><div class="sim-ctrl">${segHTML('op', [['w', 'INSERT'], ['r', 'SELECT']], 'w')}${segHTML('cl', [['1', 'ONE'], ['2', 'QUORUM'], ['3', 'ALL']], '2')}<button class="btn sm pri" data-a="run">▶ Ejecutar</button><span class="lbl">👆 <b>Haz clic en cassandra2 o cassandra3</b> para simular un fallo</span></div>
       <div class="clsim"><div class="fbox cq">💻 cqlsh<small>conectado a cassandra1</small></div>
         <div class="fbox cn" data-n="1">cassandra1<small>rack1 · coordinador y réplica</small><span class="acks"></span></div>
-        <div class="ccol"><div class="fbox cn" data-n="2">cassandra2<small>rack2 · réplica</small></div><div class="fbox cn" data-n="3">cassandra3<small>rack3 · réplica</small></div></div></div>
+        <div class="ccol">${[2, 3].map(k => `<div class="fbox cn can" data-n="${k}" role="button" tabindex="0" aria-pressed="false">cassandra${k}<small>rack${k} · réplica</small><span class="kill"></span></div>`).join('')}</div></div>
       <pre class="term cout"></pre></div>
     ${lookBox('Con los 3 nodos arriba todo funciona con cualquier nivel. Para un nodo: ONE y QUORUM siguen funcionando, ALL falla con <code>Unavailable</code>. Para dos: solo ONE.')}
     ${whyBox('Con RF = 3, ONE pide 1 réplica, QUORUM pide <b>⌊3/2⌋+1 = 2</b> y ALL las 3. El coordinador manda la operación a todas las réplicas vivas, pero solo espera las respuestas que exige el nivel.')}
@@ -94,13 +100,13 @@ CREATE TABLE IF NOT EXISTS pedidos (usuario TEXT, id UUID, producto TEXT, total 
 
   ${lstep('p4', 4, 'Informe: verificar y documentar', `<div class="tiny t3" style="margin-bottom:8px">Las preguntas del Paso 4. Las de reflexión de la práctica están justo debajo.</div>
     ${[['¿Cuántos slots asigna Redis Cluster por nodo? ¿La distribución fue uniforme?', 'Con 3 maestros se asignan <b>5461, 5462 y 5461</b> slots (0–5460, 5461–10922, 10923–16383); en total 16384. Las 10.000 claves se reparten de forma <b>uniforme en promedio pero no idéntica</b>: ocupan unos miles de slots con 1–4 claves cada uno, y cada nodo recibe ≈ un tercio. Es lo esperable de un hash (CRC16 mod 16384).'],
-      ['¿Qué diferencia de rendimiento observaste entre hotspot y keys distribuidas? ¿Cuándo se notaría de verdad?', 'En local la diferencia es <b>pequeña</b>: un solo cliente secuencial no satura nada. El problema del hotspot no es el tiempo de ese script, sino que <b>todas las escrituras van a un solo slot y a un solo nodo</b> mientras los otros están ociosos. Con 100 clientes escribiendo a la vez y millones de claves, ese nodo (Redis atiende los comandos en un solo hilo) se convierte en el cuello de botella y añadir nodos no ayuda.'],
-      ['¿Por qué la shard key de baja cardinalidad acaba con todos los datos en un solo shard, mientras la de alta se reparte?', 'Los chunks son <b>rangos de valores de la shard key</b> y no se puede cortar dentro de un mismo valor. Con <code>estado</code> (4 valores) hay como mucho 4 chunks, y el de «pendiente» concentra el 90 %: no se puede dividir y pesa más que el tamaño máximo de chunk, así que <b>no se puede mover</b> (jumbo). Con <code>{usuario_id, _id}</code> hay cientos de valores distintos: se corta en 125/250/375 y se mueven 2 de los 4 chunks → ≈ 50/50.'],
+      ['¿Qué diferencia de rendimiento observaste entre hotspot y keys distribuidas? ¿Cuándo se notaría de verdad?', 'En la prueba local, la diferencia de rendimiento fue <b>pequeña</b> porque un solo cliente escribía de forma secuencial. En el hotspot, <b>todas las escrituras iban al mismo slot y, por tanto, al mismo nodo</b>. Con claves distribuidas, las escrituras se repartían entre varios nodos. La diferencia se notaría de verdad con <b>muchos clientes escribiendo a la vez</b>. El nodo del hotspot se convertiría en el <b>cuello de botella</b>, mientras que varios nodos podrían procesar escrituras en paralelo y atender más operaciones por segundo.'],
+      ['¿Por qué la shard key de baja cardinalidad acaba con todos los datos en un solo shard, mientras la de alta se reparte?', 'Los chunks son <b>rangos de valores de la shard key</b> y no se puede cortar dentro de un mismo valor. Con <code>estado</code> (4 valores) hay como mucho 4 chunks, y «pendiente» concentra el 90 %: sus documentos no se pueden dividir entre sí y pesan más que el tamaño máximo de chunk, así que el chunk que los contiene <b>no se puede mover</b> (jumbo). Con <code>{usuario_id, _id}</code> hay cientos de valores distintos: se corta en 125/250/375 y se mueven 2 de los 4 chunks → ≈ 50/50.'],
       ['¿Cuándo usarías ONE vs QUORUM vs ALL en Cassandra? ¿Qué hubiera pasado con QUORUM si un nodo estuviera caído?', '<b>ONE</b>: mínima latencia y máxima disponibilidad cuando un dato algo desactualizado no importa (logs, métricas, likes). <b>QUORUM</b>: el equilibrio por defecto; escribir y leer con QUORUM da W + R = 4 &gt; 3 → lees el último valor. <b>ALL</b>: casi nunca, porque una sola réplica caída bloquea la operación. Con un nodo caído, <b>QUORUM sigue funcionando</b>: necesita 2 réplicas y quedan 2 vivas (ALL fallaría).']]
       .map(([q, a], i) => openQHTML(q, a, 'pr1i' + i)).join('')}`)}`; },
   reflect: [
-    ['<b>PR1:</b> Si tuvieras 10 millones de usuarios, ¿qué shard key elegirías en MongoDB? ¿Por qué?', '<code>usuario_id</code> (o compuesta <code>{usuario_id: 1, _id: 1}</code> como en la práctica): <b>alta cardinalidad</b> (10 M valores) → se puede cortar en muchos chunks y repartir; y las consultas típicas («pedidos de un usuario») van <b>a un solo shard</b> en lugar de a todos. Si los IDs son crecientes y se crean muchos usuarios nuevos a la vez, mejor <b>hashed</b> para no cargar siempre el último chunk. Evitar <code>estado</code> (baja cardinalidad) o <code>fecha</code>/timestamp (monótona → hotspot en el último shard).'],
-    ['<b>PR1:</b> ¿Qué pasaría si un nodo de Redis Cluster falla? ¿Se pierden datos?', 'En la práctica el clúster <b>no tiene réplicas</b>: no hay ninguna que promover. Los slots de ese nodo (≈ un tercio de las claves) dejan de estar disponibles y, con la configuración por defecto (<code>cluster-require-full-coverage yes</code>), el clúster deja de aceptar peticiones hasta que el nodo vuelva. Lo que no estuviera persistido en disco se pierde. Con una réplica por maestro, esa réplica se promovería automáticamente (failover).'],
+    ['<b>PR1:</b> Si tuvieras 10 millones de usuarios, ¿qué shard key elegirías en MongoDB? ¿Por qué?', '<code>usuario_id</code> (o compuesta <code>{usuario_id: 1, _id: 1}</code>, como en la PR1): <b>alta cardinalidad</b> (10 M valores) → se puede cortar en muchos chunks y repartir; y las consultas típicas («pedidos de un usuario») van <b>a un solo shard</b> en lugar de a todos. Si los IDs son crecientes y se crean muchos usuarios nuevos a la vez, mejor <b>hashed</b> para no cargar siempre el último chunk. Evitar <code>estado</code> (baja cardinalidad) o <code>fecha</code>/timestamp (monótona → hotspot en el último shard).'],
+    ['<b>PR1:</b> ¿Qué pasaría si un nodo de Redis Cluster falla? ¿Se pierden datos?', 'En la PR1 el clúster se monta <b>sin réplicas</b> (3 maestros y nada más), así que no hay ninguna que promover. (En producción lo normal es al menos una réplica por maestro.) Los slots de ese nodo (≈ un tercio de las claves) dejan de estar disponibles y, con la configuración por defecto (<code>cluster-require-full-coverage yes</code>), el clúster deja de aceptar peticiones hasta que el nodo vuelva. Lo que no estuviera persistido en disco se pierde. Con una réplica por maestro, esa réplica se promovería automáticamente (failover).'],
     ['<b>PR1:</b> En Cassandra, si configuras W = 1 y R = 1 con N = 3 réplicas, ¿garantizas consistencia fuerte? ¿Por qué?', '<b>No.</b> W + R = 2 ≤ N = 3: la réplica que confirma la escritura y la que responde la lectura pueden ser distintas, así que puedes leer un valor viejo. Es consistencia <b>eventual</b>. Para fuerte necesitas W + R &gt; N (p. ej. QUORUM + QUORUM = 2 + 2 &gt; 3).'],
     ['<b>PR1:</b> ¿Cuándo elegirías replicación síncrona vs asíncrona?', '<b>Síncrona</b> cuando no puedes perder una escritura confirmada ni leer datos viejos: pagos, saldos, inventario (a cambio de más latencia y menos disponibilidad si una réplica no responde). <b>Asíncrona</b> cuando prima la latencia y se tolera un pequeño desfase o pérdida: catálogos, feeds, métricas, réplicas en otras regiones. En medio, semi-síncrona o <code>w: majority</code>.'],
     ['<b>PR1:</b> ¿Cómo afecta la latencia geográfica a la elección del nivel de consistencia?', 'Si las réplicas están en regiones lejanas, un QUORUM o ALL <b>global</b> obliga a esperar viajes de ida y vuelta entre continentes (decenas o cientos de ms) en cada operación. Por eso en multi-región se suele exigir quórum <b>dentro de la región</b> (Cassandra tiene niveles por datacenter como <code>LOCAL_QUORUM</code>, que no aparecen en las diapositivas) y replicar a las demás regiones de forma asíncrona, aceptando consistencia eventual entre regiones. Es el «Else → Latencia o Consistencia» de PACELC.'],
@@ -153,6 +159,18 @@ CREATE TABLE IF NOT EXISTS pedidos (usuario TEXT, id UUID, producto TEXT, total 
       requestAnimationFrame(anim);
     });
 
+    /* --- 2 espacio de claves: valor → chunk → shard --- */
+    const ks = $('[data-sim=ks]', root), own = [1, 1, 2, 2], LO = [1, 125, 250, 375, 501], ksIn = $('input', ks);
+    const drawKS = () => { const id = +ksIn.value, k = LO.findIndex(v => id < v) - 1;
+      $$('.ksc', ks).forEach((b, i) => { b.dataset.s = own[i]; b.classList.toggle('on', i === k); });
+      $$('path', ks).forEach((p, i) => { const x = 12.5 + 25 * i, to = own[i] * 50 - 25; p.setAttribute('d', `M${x},0 C${x},18 ${to},16 ${to},34`); p.dataset.s = own[i]; p.classList.toggle('on', i === k); });
+      $('.ksm', ks).style.left = (k + .06 + (id - LO[k]) / (LO[k + 1] - LO[k]) * .88) * 25 + '%';
+      [1, 2].forEach(s => { const c = own.map((o, i) => o === s ? i + 1 : 0).filter(Boolean); $(`.kss[data-s="${s}"] span`, ks).textContent = c.length ? `· chunk${c.length > 1 ? 's' : ''} ${c.join(', ')}` : '· vacío'; });
+      $('.cap', ks).innerHTML = `<code>usuario_id: ${id}</code> → <b>chunk ${k + 1}</b> → <b>shard${own[k]}set</b>`; };
+    ksIn.addEventListener('input', drawKS);
+    $$('.ksc', ks).forEach((b, i) => b.addEventListener('click', () => { own[i] = 3 - own[i]; sfx('pop'); drawKS(); }));
+    drawKS();
+
     /* --- 2 MongoDB shard keys --- */
     const mg = $('[data-sim=mongo]', root);
     const ST = [
@@ -164,46 +182,86 @@ CREATE TABLE IF NOT EXISTS pedidos (usuario TEXT, id UUID, producto TEXT, total 
       { c: '<b>sh.splitAt.</b> Alta: cortes en <code>usuario_id</code> = 125, 250 y 375 → 4 chunks parecidos. Baja: solo se puede cortar donde cambia el estado (completado, enviado) → 3 chunks, y uno gigante.',
         b: [{ r: 'MinKey → completado', n: 650, sh: 1 }, { r: 'completado → enviado', n: 1300, sh: 1 }, { r: 'enviado → MaxKey', n: 29050, sh: 1 }],
         a: [{ r: 'MinKey → 125', n: 7688, sh: 1 }, { r: '125 → 250', n: 7750, sh: 1 }, { r: '250 → 375', n: 7750, sh: 1 }, { r: '375 → MaxKey', n: 7812, sh: 1 }] },
-      { c: '<b>sh.moveChunk.</b> Alta: los chunks de <code>usuario_id</code> 300 y 450 pasan al otro shard. Baja: el script intenta mover el chunk de «pendiente» y <b>MongoDB lo rechaza</b>: todos sus documentos valen lo mismo (no se puede cortar) y pesa más que el tamaño máximo de chunk.', fx: true,
+      { c: '<b>sh.moveChunk.</b> Alta: los chunks de <code>usuario_id</code> 300 y 450 pasan al otro shard. Baja: el script intenta mover el chunk <code>[ enviado, MaxKey )</code>, el que contiene «pendiente», y <b>MongoDB lo rechaza</b>: pesa más que el tamaño máximo de chunk. Se podría cortar en «pendiente» para separar «enviado», pero la parte de «pendiente» seguiría siendo demasiado grande y, como todos sus documentos valen lo mismo, no se puede cortar más.', fx: true,
         b: [{ r: 'MinKey → completado', n: 650, sh: 1 }, { r: 'completado → enviado', n: 1300, sh: 1 }, { r: 'enviado → MaxKey', n: 29050, sh: 1, bad: true }],
         a: [{ r: 'MinKey → 125', n: 7688, sh: 1 }, { r: '125 → 250', n: 7750, sh: 1 }, { r: '250 → 375', n: 7750, sh: 2, mv: true }, { r: '375 → MaxKey', n: 7812, sh: 2, mv: true }] },
       { c: '<b>Resultado</b> (<code>getShardDistribution()</code>). Baja: 100 % de los datos en un shard. Alta: 2 + 2 chunks, ≈ 50/50. ', end: true,
         b: [{ r: 'MinKey → completado', n: 650, sh: 1 }, { r: 'completado → enviado', n: 1300, sh: 1 }, { r: 'enviado → MaxKey', n: 29050, sh: 1, bad: true }],
         a: [{ r: 'MinKey → 125', n: 7688, sh: 1 }, { r: '125 → 250', n: 7750, sh: 1 }, { r: '250 → 375', n: 7750, sh: 2 }, { r: '375 → MaxKey', n: 7812, sh: 2 }] }
     ];
-    const panel = (title, key, ch) => { const tot = ch.reduce((x, c) => x + c.n, 0);
-      return `<div class="mcol"><div class="mh"><b>${title}</b> <code>${key}</code></div><div class="mshards">${[1, 2].map(sh => { const mine = ch.filter(c => c.sh === sh), n = mine.reduce((x, c) => x + c.n, 0);
-        return `<div class="mshard"><div class="msh">${sh === 1 ? 'shard1set <small>(primary)</small>' : 'shard2set'}</div>${mine.map(c => `<div class="chunk ${c.bad ? 'bad' : ''} ${c.mv ? 'mv' : ''}" style="height:${Math.max(38, c.n / 31000 * 190)}px"><span>${c.r}</span><b>${c.n.toLocaleString('es')}</b>${c.bad ? '<em>🚫 no se puede mover</em>' : ''}</div>`).join('') || '<div class="tiny t3" style="padding:10px">vacío</div>'}
+    /* comandos reales de pr1-sharding.js para cada paso: [comunes, pedidos_baja, pedidos_alta] */
+    const CMD = [
+      ['db.pedidos.insertMany(docs);'],
+      ['sh.enableSharding("tienda");',
+        'db.pedidos.aggregate([{ $out: "pedidos_baja" }]);\ndb.pedidos_baja.createIndex({ estado: 1 });\nsh.shardCollection("tienda.pedidos_baja",\n  { estado: 1 });',
+        'db.pedidos.aggregate([{ $out: "pedidos_alta" }]);\ndb.pedidos_alta.createIndex({ usuario_id: 1, _id: 1 });\nsh.shardCollection("tienda.pedidos_alta",\n  { usuario_id: 1, _id: 1 });'],
+      ['db.getSiblingDB("config").settings.updateOne(\n  { _id: "chunksize" }, { $set: { value: 1 } }, { upsert: true });',
+        'db.pedidos_baja.insertMany(lote);', 'db.pedidos_alta.insertMany(lote);'],
+      ['',
+        'sh.splitAt("tienda.pedidos_baja",\n  { estado: "completado" });\nsh.splitAt("tienda.pedidos_baja",\n  { estado: "enviado" });',
+        [125, 250, 375].map(p => `sh.splitAt("tienda.pedidos_alta",\n  { usuario_id: ${p}, _id: new MinKey() });`).join('\n')],
+      ['',
+        'sh.moveChunk("tienda.pedidos_baja",\n  { estado: "pendiente" }, "shard2set");\n// ✗ error: no se puede mover',
+        [300, 450].map(p => `sh.moveChunk("tienda.pedidos_alta",\n  { usuario_id: ${p}, _id: new MinKey() }, "shard2set");`).join('\n')],
+      ['',
+        'db.getSiblingDB(\'tienda\')\n  .pedidos_baja.getShardDistribution()',
+        'db.getSiblingDB(\'tienda\')\n  .pedidos_alta.getShardDistribution()']
+    ];
+    const mcmd = c => c ? `<pre class="mcmd">${esc(c)}</pre>` : '';
+    /* rango de un chunk [desde, hasta) */
+    const chunkBox = (c, mid) => { const [lo, hi] = c.r.split(' → ');
+      return `<div class="cb"><i>[</i> ${lo}, ${hi} <i>)</i></div>${mid}`; };
+    /* slice = 'alta' | 'baja': en el paso de sh.splitAt los chunks salen de un solo bloque que se va cortando */
+    const panel = (title, key, ch, slice) => { const tot = ch.reduce((x, c) => x + c.n, 0);
+      const one = (c, j) => `<div class="chunk ${c.bad ? 'bad' : ''} ${c.mv ? 'mv' : ''}" style="min-height:${Math.round(36 + c.n / tot * 96)}px;--d:${j * .9 + .3}s">${slice && j ? '<i class="blade"></i>' : ''}${chunkBox(c, `${slice === 'baja' && j === 2 ? '<div class="cand">┄ otro corte posible: «pendiente»<br>(el script no lo hace)</div>' : ''}<div class="cfoot"><b>${c.n.toLocaleString('es')} docs</b>${c.bad ? '<em>🚫 no se puede mover</em>' : ''}</div>`)}</div>`;
+      return `<div class="mcol"><div class="mh"><b>${title}</b> <code>${key}</code></div><div class="mshards">${[1, 2].map(sh => { const mine = ch.filter(c => c.sh === sh), n = mine.reduce((x, c) => x + c.n, 0), boxes = mine.map(one).join('');
+        return `<div class="mshard"><div class="msh">${sh === 1 ? 'shard1set <small>(primary)</small>' : 'shard2set'}</div>${boxes ? (slice ? `<div class="slab ${slice}" style="--end:${(mine.length - 1) * .9 + .5}s">${boxes}</div>` : boxes) : '<div class="tiny t3" style="padding:10px">vacío</div>'}
           <div class="mpct">${tot ? Math.round(n / tot * 1000) / 10 : 0} %</div></div>`; }).join('')}</div></div>`; };
+    mg.addEventListener('click', e => { if (!e.target.closest('[data-replay]')) return; const p = $('.mpanels', mg); p.innerHTML = p.innerHTML; sfx('step'); });
     const SEED = [['pendiente', 700], ['enviado', 150], ['completado', 100], ['cancelado', 50]];
-    stepper($('.bar', mg), ST.length, i => { const s = ST[i]; $('.mcap', mg).innerHTML = `<b>Paso ${i + 1}.</b> ${s.c}`;
+    const NOTE = { baja: '4 valores → solo <b>3 cortes posibles</b>. Se corta en <b>completado</b> y <b>enviado</b>.', alta: 'Cada raya = un corte posible (500 usuarios; no se dibujan todas). Se corta en <b>125, 250 y 375</b>.' };
+    const note = k => `<div class="cutnote">${NOTE[k]} <button class="btn sm ghost" data-replay>↻ repetir</button></div>`;
+    const render = i => { const s = ST[i]; $('.mcap', mg).innerHTML = `<b>Paso ${i + 1}.</b> ${s.c}`;
+      const [com, cb, ca] = CMD[i]; $('.mcom', mg).innerHTML = mcmd(com);
+      $('.mcmds', mg).innerHTML = cb ? [[cb, 'baja'], [ca, 'alta']].map(([c, k]) => `<div>${mcmd(c)}${i === 3 ? note(k) : ''}</div>`).join('') : '';
       $('.mpanels', mg).innerHTML = s.seed ? `<div class="seedh">${SEED.map(([e, n]) => `<div><span class="mono small">${e}</span><div class="prog" style="margin:0"><i style="width:${n / 7}%"></i></div><b class="small">${n}</b></div>`).join('')}<div class="tiny t3">tienda.pedidos · usuario_id: 1…500 (2 pedidos por usuario)</div></div>`
-        : panel('pedidos_baja', '{ estado: 1 }', s.b) + panel('pedidos_alta', '{ usuario_id: 1, _id: 1 }', s.a);
-      sfx(s.fx ? 'bad' : s.end ? 'win' : 'step'); });
+        : panel('pedidos_baja', '{ estado: 1 }', s.b, i === 3 && 'baja') + panel('pedidos_alta', '{ usuario_id: 1, _id: 1 }', s.a, i === 3 && 'alta')
+          + '<div class="mlegend"><b>MinKey</b> = −∞ · <b>MaxKey</b> = +∞ · <b>[</b> incluye el límite · <b>)</b> no lo incluye · estados en orden alfabético.</div>'; };
+    /* la tarjeta de shards tiene altura constante (la del paso más alto); la de arriba se adapta a su texto */
+    const mp = $('.mpanels', mg), bar = $('.bar', mg); let cur = 0, wid = 0;
+    const fit = () => { let max = 0; mg.classList.add('measuring'); mp.style.minHeight = '';
+      ST.forEach((_, k) => { render(k); max = Math.max(max, mp.offsetHeight); });
+      mg.classList.remove('measuring'); render(cur); mp.style.minHeight = max + 'px'; };
+    /* al cambiar de paso se compensa el scroll para que los shards y los botones no se muevan en pantalla */
+    stepper(bar, ST.length, i => { cur = i; const y = bar.getBoundingClientRect().top, de = document.documentElement; de.style.overflowAnchor = 'none';
+      render(i); if (y) scrollBy({ top: bar.getBoundingClientRect().top - y, behavior: 'instant' }); requestAnimationFrame(() => de.style.overflowAnchor = '');
+      const s = ST[i]; sfx(s.fx ? 'bad' : s.end ? 'win' : 'step'); });
+    new ResizeObserver(() => { if (mg.clientWidth && mg.clientWidth !== wid) { wid = mg.clientWidth; fit(); } }).observe(mg);
 
     /* --- 3 Cassandra CL --- */
     const cs = $('[data-sim=cl]', root); let op = 'w', cl = 2, busy = false; const down = { 1: false, 2: false, 3: false };
     const CLN = { 1: 'ONE', 2: 'QUORUM', 3: 'ALL' }, N = k => $(`.cn[data-n="${k}"]`, cs), cq = $('.cq', cs), out = $('.cout', cs);
     const P = 'cqlsh:laboratorio>'; let row = 0; const USERS = [['Ana', 'Camiseta', '15.00'], ['Bob', 'Pantalón', '30.00'], ['Carlos', 'Zapatos', '50.00']];
     onSeg(cs, 'op', v => op = v); onSeg(cs, 'cl', v => cl = +v);
+    cs.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.cn.can')) { e.preventDefault(); e.target.click(); } });
     cs.addEventListener('click', async e => {
       const nd = e.target.closest('.cn');
       if (nd && !busy) { const k = +nd.dataset.n; if (k === 1) return toast('Tu cqlsh está conectado a cassandra1: si lo paras, pierdes la sesión.');
-        down[k] = !down[k]; nd.classList.toggle('down', down[k]); sfx(down[k] ? 'crash' : 'ok'); out.insertAdjacentHTML('beforeend', `<div class="to ${down[k] ? 'err' : 'ok'}">— cassandra${k} ${down[k] ? 'caído' : 'de vuelta'} —</div>`); return; }
+        down[k] = !down[k]; nd.classList.toggle('down', down[k]); nd.setAttribute('aria-pressed', down[k]); cs.classList.add('tried'); sfx(down[k] ? 'crash' : 'ok'); out.insertAdjacentHTML('beforeend', `<div class="to ${down[k] ? 'err' : 'ok'}">— cassandra${k} ${down[k] ? 'caído' : 'de vuelta'} —</div>`); return; }
       if (!e.target.closest('[data-a=run]') || busy) return; busy = true;
       const u = USERS[row % 3], stmt = op === 'w' ? `INSERT INTO pedidos (usuario, id, producto, total) VALUES ('${u[0]}', uuid(), '${u[1]}', ${u[2]});` : `SELECT usuario, producto, total FROM pedidos WHERE usuario = '${u[0]}';`;
       termAdd(out, P, `CONSISTENCY ${CLN[cl]};`, `Consistency level set to ${CLN[cl]}.`);
       const alive = [1, 2, 3].filter(k => !down[k]), ack = $('.acks', N(1));
       try {
-        await travel(cq, N(1), { label: op === 'w' ? 'INSERT' : 'SELECT', ms: 500 });
-        if (alive.length < cl) { await travel(N(1), cq, { label: '✗', color: 'var(--bad)', sound: 'bad', ms: 450 });
+        await travel(cq, N(1), { label: op === 'w' ? 'INSERT' : 'SELECT', ms: 900, soft: true });
+        if (alive.length < cl) { await travel(N(1), cq, { label: '✗', color: 'var(--bad)', sound: 'bad', ms: 850, soft: true });
           termAdd(out, P, stmt, `NoHostAvailable: Unavailable: Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level ${CLN[cl]}" info={'consistency': '${CLN[cl]}', 'required_replicas': ${cl}, 'alive_replicas': ${alive.length}}`, 'err');
           return; }
         let acks = 1; ack.textContent = `respuestas ${acks}/${cl}`; let fin;
         const done = new Promise(r => fin = r); if (acks >= cl) fin();
-        alive.filter(k => k !== 1).forEach((k, j) => travel(N(1), N(k), { label: op === 'w' ? 'write' : 'read', delay: j * 120, ms: 450, sound: j ? false : 'send' })
-          .then(() => travel(N(k), N(1), { label: 'ok', color: 'var(--ok)', ms: 450, sound: false })).then(() => { acks++; ack.textContent = `respuestas ${acks}/${cl}`; if (acks >= cl) fin(); }));
-        await done; await travel(N(1), cq, { label: 'OK', color: 'var(--ok)', sound: 'ok', ms: 450 });
+        alive.filter(k => k !== 1).forEach((k, j) => travel(N(1), N(k), { label: op === 'w' ? 'write' : 'read', delay: j * 220, ms: 850, soft: true, sound: j ? false : 'send' })
+          .then(() => travel(N(k), N(1), { label: 'ok', color: 'var(--ok)', ms: 850, soft: true, sound: false })).then(() => { acks++; ack.textContent = `respuestas ${acks}/${cl}`; if (acks >= cl) fin(); }));
+        await done; await travel(N(1), cq, { label: 'OK', color: 'var(--ok)', sound: 'ok', ms: 850, soft: true });
         termAdd(out, P, stmt, op === 'w' ? '' : ` usuario | producto | total\n---------+----------+-------\n${u[0].padStart(8)} | ${u[1].padEnd(8)} | ${u[2]}\n\n(1 rows)`, 'ok');
         if (op === 'w') row++;
       } finally { busy = false; setTimeout(() => ack.textContent = '', 1500); }
@@ -270,11 +328,11 @@ CREATE TABLE IF NOT EXISTS inventario (producto_id UUID PRIMARY KEY, stock INT, 
       if (a === 'reset') return reset();
       if (a === 'upd') { clearTimeout(pend); val = [100, 100, 100]; draw(); termAdd($('.t1', lg), 'cqlsh>', 'CONSISTENCY QUORUM; UPDATE inventario SET stock = 99 WHERE producto_id = …;', null);
         const R = $$('.rep', lg); sfx('send');
-        await Promise.all([0, 1].map(i => travel($('.t1', lg), R[i], { label: 'stock=99', ms: 400, sound: false }).then(() => { val[i] = 99; draw(); })));
+        await Promise.all([0, 1].map(i => travel($('.t1', lg), R[i], { label: 'stock=99', ms: 850, soft: true, sound: false }).then(() => { val[i] = 99; draw(); })));
         written = true; termAdd($('.t1', lg), '', '', '(OK: 2 de 3 réplicas han confirmado)', 'ok'); sfx('ok');
         pend = setTimeout(() => { val[2] = 99; pend = null; draw(); sfx('pop'); }, lag); draw(); return; }
       if (a === 'read') { const R = $$('.rep', lg); const pick = shuffle([0, 1, 2]).slice(0, rl);
-        await Promise.all(pick.map((i, k) => travel($('.t2', lg), R[i], { label: '?', color: 'var(--s2)', ms: 350, delay: k * 90, sound: k ? false : 'send' })));
+        await Promise.all(pick.map((i, k) => travel($('.t2', lg), R[i], { label: '?', color: 'var(--s2)', ms: 850, soft: true, delay: k * 180, sound: k ? false : 'send' })));
         const got = Math.min(...pick.map(i => val[i])) === 99 || rl > 1 && pick.some(i => val[i] === 99) ? 99 : 100;
         termAdd($('.t2', lg), 'cqlsh>', `CONSISTENCY ${rl === 1 ? 'ONE' : 'QUORUM'}; SELECT stock FROM inventario;`, ` stock\n-------\n    ${got}\n\n(1 rows)   ← réplica${pick.length > 1 ? 's' : ''} ${pick.map(i => i + 1).join(' y ')}`, got === 99 ? 'ok' : 'err');
         const v = $('.verdict', lg);

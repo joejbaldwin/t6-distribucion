@@ -40,14 +40,14 @@ const Y = '<span class="yes">Sí</span>', N = '<span class="no">No</span>';
 
 /* Key tables — reused in stations and in the cheat sheet page */
 T6.tables = {
-  partition: `<div class="tbl"><table><tr><th></th><th>Hash</th><th>Range</th><th>Directorio</th></tr>
-    <tr><td>Mecanismo</td><td><code>hash(key) % n</code></td><td>intervalos <code>[min, max)</code></td><td>tabla lookup key → shard</td></tr>
-    <tr><td>Distribución</td><td class="yes">Uniforme</td><td class="mid">Depende de los datos</td><td>Manual</td></tr>
-    <tr><td>Consultas por rango</td><td class="no">No soportadas</td><td class="yes">Nativas</td><td>Posibles (scan)</td></tr>
-    <tr><td>Rebalanceo</td><td>Rehashing</td><td>Splits / merges</td><td>Reasignación manual</td></tr>
-    <tr><td>Hotspots</td><td>Raros</td><td class="no">Frecuentes</td><td>Depende del directorio</td></tr>
-    <tr><td>Problema</td><td>No hay rangos</td><td>Hotspot en los últimos rangos</td><td>SPOF + cuello de botella</td></tr>
-    <tr><td>Ejemplo</td><td>Redis Cluster (CRC16 % 16384)</td><td>IDs por tramos</td><td>Couchbase vBuckets, HBase region tables</td></tr></table></div>`,
+  /* one card per strategy; the rows line up so they can be compared across (✓ good, ~ depends, ✘ bad) */
+  partition: `<div class="cmp3">${[
+    ['Hash', '<code>hash(key) % n</code>', [['ok', 'Uniforme'], ['bad', 'No soportadas'], ['ok', 'Raros'], ['', 'Rehashing']], 'No hay rangos', 'Redis Cluster (CRC16 % 16384)'],
+    ['Range', 'intervalos <code>[min, max)</code>', [['mid', 'Depende de los datos'], ['ok', 'Nativas'], ['bad', 'Frecuentes'], ['', 'Splits / merges']], 'Hotspot en los últimos rangos', 'IDs por tramos'],
+    ['Directorio', 'tabla lookup key → shard', [['mid', 'Manual'], ['mid', 'Posibles (scan)'], ['mid', 'Depende del directorio'], ['', 'Reasignación manual']], '<abbr title="Single Point Of Failure">SPOF</abbr> + cuello de botella<small><b>SPOF</b> (<i>Single Point Of Failure</i>, punto único de fallo): una sola pieza que, si cae, deja parado todo el sistema.</small>', 'Couchbase vBuckets, HBase region tables']
+  ].map(([name, how, rows, problem, example]) => `<div class="cmpc"><h5>${name}</h5><div class="how">${how}</div>
+    ${rows.map(([k, v], i) => `<div class="cmpr"><span>${['Distribución', 'Consultas por rango', 'Hotspots', 'Rebalanceo'][i]}</span><b class="${k}">${{ ok: '✓ ', bad: '✘ ', mid: '~ ' }[k] || ''}${v}</b></div>`).join('')}
+    <div class="prob"><span>Problema</span>${problem}</div><div class="exm">Ej.: ${example}</div></div>`).join('')}</div>`,
   replDB: `<div class="tbl"><table><tr><th>Aspecto</th><th>Redis</th><th>MongoDB</th><th>Cassandra</th></tr>
     <tr><td>Modelo</td><td>Primario/Réplica (async)</td><td>Replica Set (primario + réplicas)</td><td>Peer-to-peer (sin primario)</td></tr>
     <tr><td>Escritura</td><td>Solo primario</td><td>Solo primario</td><td>Cualquier nodo (coordinador)</td></tr>
