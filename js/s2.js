@@ -1,23 +1,30 @@
 'use strict';
 /* ===== Sesión 2 — Consistencia y CAP (T6.2) ===== */
 
+/* small database icon (replaces emoji icons in the replica boxes) */
+const dbIco = dead => `<svg viewBox="0 0 20 22" aria-hidden="true"><ellipse cx="10" cy="5" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3,5v12c0,1.7 3.1,3 7,3s7-1.3 7-3V5 M3,11c0,1.7 3.1,3 7,3s7-1.3 7-3" fill="none" stroke="currentColor" stroke-width="1.8"/>${dead ? '<path d="M2,2L18,20M18,2L2,20" stroke="currentColor" stroke-width="2.2"/>' : ''}</svg>`;
+
 /* ---------------- 2.1 ACID / BASE ---------------- */
 T6.stations.push({
   id: 'acid', s: 2, title: 'ACID vs BASE', nodes: ['ACID / BASE'], src: 'T6.2.1 · T6.3.1',
   one: 'ACID = notaría (todo firmado y garantizado). BASE = periódico online (publicas, unos lo leen antes y otros después, pero al final todos ven lo mismo).',
   oneSub: 'In distributed systems ACID is expensive (needs cross-node coordination), so NoSQL usually prefers BASE.',
   body: () => `<div class="grid2">
-    <div class="card" style="border-top:4px solid var(--blue)"><h3>ACID <span class="pill">SQL / RDBMS</span></h3>
+    <div class="card acid" style="border-top:4px solid var(--blue)"><h3>ACID <span class="pill">SQL / RDBMS</span></h3>
       <div class="grid2" style="grid-template-columns:1fr 1fr;gap:8px">
-        <div class="kc"><h5>A · Atomicidad</h5><p>Todo o nada. Si el débito falla, no hay crédito.</p></div>
-        <div class="kc"><h5>C · Consistencia</h5><p>Se cumplen las reglas (FK, CHECK, UNIQUE): de un estado válido a otro válido.</p></div>
-        <div class="kc"><h5>I · Aislamiento</h5><p>Las transacciones concurrentes no se interfieren (como si fueran secuenciales).</p></div>
-        <div class="kc"><h5>D · Durabilidad</h5><p>Confirmado = persiste aunque se caiga el sistema. Se consigue con el <b>WAL</b>.</p></div></div></div>
-    <div class="card" style="border-top:4px solid var(--s2)"><h3>BASE <span class="pill">NoSQL distribuido</span></h3>
+        <div class="kc"><h5><span class="lt">A</span>Atomicidad</h5><p>Todo o nada. Si el débito falla, no hay crédito.</p></div>
+        <div class="kc"><h5><span class="lt">C</span>Consistencia</h5><p>Se cumplen las reglas (FK, CHECK, UNIQUE): de un estado válido a otro válido.</p></div>
+        <div class="kc"><h5><span class="lt">I</span>Aislamiento</h5><p>Las transacciones concurrentes no se interfieren (como si fueran secuenciales).</p></div>
+        <div class="kc"><h5><span class="lt">D</span>Durabilidad</h5><p>Confirmado = persiste aunque se caiga el sistema. Se consigue con el <b>WAL</b>.</p></div></div></div>
+    <div class="card base" style="border-top:4px solid var(--s2)"><h3>BASE <span class="pill">NoSQL distribuido</span></h3>
       <div class="grid2" style="grid-template-columns:1fr;gap:8px">
-        <div class="kc"><h5>BA · Basically Available</h5><p>El sistema SIEMPRE responde, aunque sea con datos stale o parciales.</p></div>
-        <div class="kc"><h5>S · Soft state</h5><p>El estado puede cambiar sin entrada externa (las réplicas se van sincronizando).</p></div>
-        <div class="kc"><h5>E · Eventually consistent</h5><p>Si dejan de llegar escrituras, todos los nodos convergen. No dice <b>cuándo</b>.</p></div></div></div></div>
+        <div class="kc"><h5><span class="lt">BA</span>Basically Available</h5><p>El sistema SIEMPRE responde, aunque sea con datos stale o parciales.</p></div>
+        <div class="kc"><h5><span class="lt">S</span>Soft state</h5><p>El estado puede cambiar sin entrada externa (las réplicas se van sincronizando).</p></div>
+        <div class="kc"><h5><span class="lt">E</span>Eventually consistent</h5><p>Si dejan de llegar escrituras, todos los nodos convergen. No dice <b>cuándo</b>.</p></div></div></div></div>
+  <div class="grid3 blk">
+    <div class="kc lc acid"><h5>Atomicidad: todo o nada</h5><p>La transferencia se confirma entera o, si falla a mitad, se deshace (ROLLBACK).</p>${Anim2.atomic()}</div>
+    <div class="kc lc acid"><h5>Durabilidad: el WAL</h5><p>El cambio se escribe primero en el log de disco y luego se confirma. Tras una caída, se rehace desde el log.</p>${Anim2.wal()}</div>
+    <div class="kc lc base"><h5>Eventually consistent</h5><p>La escritura se propaga de réplica en réplica. Durante la ventana de desfase se puede leer el dato viejo.</p>${Anim2.eventual()}</div></div>
   <div class="blk"><h4>Niveles de aislamiento</h4><div class="sim" data-sim="iso">
     <div class="sim-ctrl">${segHTML('lvl', [['0', 'Read Uncommitted'], ['1', 'Read Committed'], ['2', 'Repeatable Read'], ['3', 'Serializable']], '1')}</div>
     <div class="grid3 an"></div><div class="cap"></div></div></div>
@@ -37,9 +44,10 @@ try { db.cuentas.updateOne({_id:1},{$inc:{saldo:-100}},{session});
     const sim = $('[data-sim=iso]', root);
     const A = [['Dirty read', 'Lees datos que otra transacción aún <b>no ha confirmado</b> (y que quizá haga rollback).'], ['Non-repeatable read', 'Lees la misma fila dos veces y su <b>valor ha cambiado</b> porque otra transacción hizo UPDATE entre medias.'], ['Phantom read', 'Repites una consulta de rango y <b>aparecen o desaparecen filas</b> porque otra transacción hizo INSERT/DELETE.']];
     const M = [[1, 1, 1], [0, 1, 1], [0, 0, 1], [0, 0, 0]]; const P = ['Máximo', 'Alto', 'Medio', 'Bajo'];
-    const draw = l => { $('.an', sim).innerHTML = A.map(([n, d], i) => `<div class="kc ${M[l][i] ? 'bad' : 'good'}"><h5>${M[l][i] ? '⚠ Posible' : '🛡 Evitado'} · ${n}</h5><p>${d}</p></div>`).join('');
+    const draw = l => { $('.an', sim).innerHTML = A.map(([n, d], i) => `<div class="kc ${M[l][i] ? 'bad' : 'good'}"><h5><span class="tag ${M[l][i] ? 'bad' : 'ok'}">${M[l][i] ? 'Posible' : 'Evitada'}</span>${n}</h5><p>${d}</p></div>`).join('');
       $('.cap', sim).innerHTML = `Rendimiento: <b>${P[l]}</b>. Cuanto más aislamiento, menos anomalías pero más bloqueos. Truco: cada nivel elimina <b>una</b> anomalía más, en el orden dirty → non-repeatable → phantom.`; };
     onSeg(sim, 'lvl', v => draw(+v)); draw(1);
+    Anim.mount(root);
   },
   chuleta: [
     ['A · Atomicidad', 'Todo o nada (transferencia: débito + crédito juntos)'],
@@ -66,15 +74,17 @@ T6.stations.push({
   one: 'Las particiones de red siempre van a ocurrir (P es innegociable). La pregunta real es: durante una partición, ¿sigues respondiendo (A) o garantizas datos correctos (C)?',
   oneSub: 'PACELC adds: Else (no partition) → choose Latency or Consistency. Cassandra PA/EL · MongoDB PC/EC.',
   body: () => `<div class="sim" data-sim="cap"><div class="sim-ctrl">${segHTML('mode', [['cp', 'Sistema CP'], ['ap', 'Sistema AP']], 'cp')}
-      <button class="btn sm" data-a="part">✂ Cortar la red</button><button class="btn sm" data-a="w">✍ Escribir precio = 35 € en Nodo 1</button><button class="btn sm" data-a="r">👁 Leer en Nodo 2</button><button class="btn sm" data-a="heal">🩹 Reparar la red</button></div>
+      <button class="btn sm" data-a="part">Cortar la red</button><button class="btn sm" data-a="w">Escribir precio = 35 € en Nodo 1</button><button class="btn sm" data-a="r">Leer en Nodo 2</button><button class="btn sm" data-a="heal">Reparar la red</button></div>
     <div class="csvg"></div><div class="cap"></div></div>
-  <div class="grid3 blk">
-    <div class="kc"><h5>C · Consistency</h5><p>Todos los nodos ven los mismos datos.</p></div>
-    <div class="kc"><h5>A · Availability</h5><p>Cada petición recibe una respuesta.</p></div>
-    <div class="kc"><h5>P · Partition tolerance</h5><p>El sistema funciona aunque falle la red.</p></div></div>
+  <div class="grid2 blk">
+    <div class="kc"><h5>El triángulo CAP</h5><p>P no se elige: la red fallará. Lo que eliges es el lado CP o el lado AP.</p>${Anim2.capTri()}</div>
+    <div class="capdefs">
+      <div class="kc lc" style="--c:var(--blue)"><h5><span class="lt">C</span>Consistency</h5><p>Todos los nodos ven los mismos datos.</p></div>
+      <div class="kc lc" style="--c:var(--s2)"><h5><span class="lt">A</span>Availability</h5><p>Cada petición recibe una respuesta.</p></div>
+      <div class="kc lc" style="--c:var(--bad)"><h5><span class="lt">P</span>Partition tolerance</h5><p>El sistema funciona aunque falle la red.</p></div></div></div>
   <div class="grid2 blk"><div><h4 class="small muted">CAP (diapositivas)</h4>${T6.tables.cap}</div>
     <div><h4 class="small muted">PACELC (Abadi, 2012)</h4>
-    <svg viewBox="0 0 420 190"><rect x="150" y="6" width="120" height="30" rx="8" class="nd"/><text x="210" y="26" text-anchor="middle" font-size="13" font-weight="700">¿Partición?</text>
+    <svg class="anim" data-still="0.9" viewBox="0 0 420 190"><rect x="150" y="6" width="120" height="30" rx="8" class="nd"/><text x="210" y="26" text-anchor="middle" font-size="13" font-weight="700">¿Partición?</text>
       <path d="M180 36 L95 72 M240 36 L325 72" class="ln"/><text x="122" y="56" font-size="12" class="t2">Sí</text><text x="290" y="56" font-size="12" class="t2">No (Else)</text>
       <rect x="35" y="72" width="120" height="28" rx="8" class="nd"/><text x="95" y="91" text-anchor="middle" font-size="12" font-weight="700">A o C</text>
       <rect x="265" y="72" width="120" height="28" rx="8" class="nd"/><text x="325" y="91" text-anchor="middle" font-size="12" font-weight="700">L o C</text>
@@ -82,7 +92,7 @@ T6.stations.push({
       <text x="45" y="148" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--s2)">A</text><text x="45" y="164" text-anchor="middle" font-size="10" class="t2">Cassandra</text><text x="45" y="177" text-anchor="middle" font-size="10" class="t2">DynamoDB</text>
       <text x="145" y="148" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--blue)">C</text><text x="145" y="164" text-anchor="middle" font-size="10" class="t2">MongoDB</text><text x="145" y="177" text-anchor="middle" font-size="10" class="t2">HBase</text>
       <text x="275" y="148" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--s2)">L</text><text x="275" y="164" text-anchor="middle" font-size="10" class="t2">Cassandra</text><text x="275" y="177" text-anchor="middle" font-size="10" class="t2">Redis Cluster</text>
-      <text x="375" y="148" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--blue)">C</text><text x="375" y="164" text-anchor="middle" font-size="10" class="t2">MongoDB</text><text x="375" y="177" text-anchor="middle" font-size="10" class="t2">Spanner/Cockroach</text></svg>
+      <text x="375" y="148" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--blue)">C</text><text x="375" y="164" text-anchor="middle" font-size="10" class="t2">MongoDB</text><text x="375" y="177" text-anchor="middle" font-size="10" class="t2">Spanner/Cockroach</text>${Anim2.pacelcFlow()}</svg>
     ${T6.tables.pacelc}</div></div>
   <div class="blk">${dragSortHTML([['Redis', 'CP'], ['MongoDB', 'CP'], ['Google Spanner', 'CP'], ['Cassandra', 'AP'], ['DynamoDB', 'AP'], ['MySQL monolítico', 'CA']], ['CP', 'AP', 'CA'], 'Clasifica (CAP): arrastra cada sistema')}</div>
   <div class="blk">${dragSortHTML([['Cassandra', 'PA/EL'], ['DynamoDB', 'PA/EL'], ['MongoDB', 'PC/EC'], ['Redis Cluster', 'PC/EL'], ['HBase', 'PC/EC'], ['CockroachDB', 'PC/EC']], ['PA/EL', 'PC/EC', 'PC/EL'], 'Clasifica (PACELC): arrastra cada sistema')}</div>
@@ -97,16 +107,16 @@ T6.stations.push({
       const err = last === 'err', stale = last === 'stale';
       let s = `<svg viewBox="0 0 640 170">
         <circle cx="150" cy="85" r="52" fill="var(--accl)" stroke="var(--acc)" stroke-width="3"/><text x="150" y="80" text-anchor="middle" font-size="14" font-weight="700">Nodo 1</text><text x="150" y="101" text-anchor="middle" font-size="15">${v1} €</text>
-        <circle cx="490" cy="85" r="52" fill="${err ? 'var(--badl)' : stale ? 'var(--warnl)' : 'var(--accl)'}" stroke="${err ? 'var(--bad)' : stale ? 'var(--warn)' : 'var(--acc)'}" stroke-width="3"/><text x="490" y="80" text-anchor="middle" font-size="14" font-weight="700">Nodo 2</text><text x="490" y="101" text-anchor="middle" font-size="15">${err ? '⛔ error' : v2 + ' €'}</text>
-        <line x1="204" y1="85" x2="${cut ? 300 : 436}" y2="85" stroke="var(--acc)" stroke-width="4"/>${cut ? `<line x1="340" y1="85" x2="436" y2="85" stroke="var(--acc)" stroke-width="4"/><text x="320" y="92" text-anchor="middle" font-size="26">✂</text><text x="320" y="130" text-anchor="middle" font-size="12" style="fill:var(--bad)" font-weight="700">PARTICIÓN</text>` : '<text x="320" y="75" text-anchor="middle" font-size="12" class="t2">red OK · replicación</text>'}
+        <circle cx="490" cy="85" r="52" fill="${err ? 'var(--badl)' : stale ? 'var(--warnl)' : 'var(--accl)'}" stroke="${err ? 'var(--bad)' : stale ? 'var(--warn)' : 'var(--acc)'}" stroke-width="3"/><text x="490" y="80" text-anchor="middle" font-size="14" font-weight="700">Nodo 2</text><text x="490" y="101" text-anchor="middle" font-size="15" ${err ? 'font-weight="800" style="fill:var(--bad)"' : ''}>${err ? 'error' : v2 + ' €'}</text>
+        <line x1="204" y1="85" x2="${cut ? 300 : 436}" y2="85" stroke="var(--acc)" stroke-width="4"/>${cut ? `<line x1="340" y1="85" x2="436" y2="85" stroke="var(--acc)" stroke-width="4"/><path d="M310,73 l20,24 M330,73 l-20,24" stroke="var(--bad)" stroke-width="4" stroke-linecap="round"/><text x="320" y="130" text-anchor="middle" font-size="12" style="fill:var(--bad)" font-weight="700">PARTICIÓN</text>${svgFlow(210, 85, 296, 85, 'var(--bad)', 0, 1.8, .9, 4)}` : `<text x="320" y="75" text-anchor="middle" font-size="12" class="t2">red OK · replicación</text>${svgFlow(210, 85, 430, 85, 'var(--acc)', 0, 2.4, 1.2, 4)}${svgFlow(210, 85, 430, 85, 'var(--acc)', 1.2, 2.4, 1.2, 4)}`}
       ${FX()[fx] || ''}</svg>`; fx = '';
       $('.csvg', sim).innerHTML = s; $('.cap', sim).innerHTML = msg;
     };
-    const intro = () => draw(mode === 'cp' ? '<b>CP</b> (Redis, MongoDB, Spanner): durante una partición prefiere <b>no responder</b> antes que dar un dato incorrecto. Pulsa ✂, luego ✍ y luego 👁.' : '<b>AP</b> (Cassandra, DynamoDB): durante una partición <b>siempre responde</b>, aunque sea con datos viejos. Pulsa ✂, luego ✍ y luego 👁.');
+    const intro = () => draw(mode === 'cp' ? '<b>CP</b> (Redis, MongoDB, Spanner): durante una partición prefiere <b>no responder</b> antes que dar un dato incorrecto. Pulsa «Cortar», luego «Escribir» y luego «Leer».' : '<b>AP</b> (Cassandra, DynamoDB): durante una partición <b>siempre responde</b>, aunque sea con datos viejos. Pulsa «Cortar», luego «Escribir» y luego «Leer».');
     onSeg(sim, 'mode', v => { mode = v; cut = false; v1 = v2 = 30; last = ''; intro(); });
     sim.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; last = '';
-      if (a === 'part') { cut = true; fx = 'part'; sfx('cut'); draw('✂ La red entre los nodos se ha cortado. En un sistema distribuido esto <b>va a pasar</b>: P es innegociable.'); }
-      else if (a === 'heal') { cut = false; v2 = v1; fx = 'repl'; sfx('send'); setTimeout(() => sfx('ok'), 700); draw('🩹 Red reparada: las réplicas se sincronizan y <b>convergen</b> al mismo valor (consistencia eventual en AP).'); }
+      if (a === 'part') { cut = true; fx = 'part'; sfx('cut'); draw('La red entre los nodos se ha cortado. En un sistema distribuido esto <b>va a pasar</b>: P es innegociable.'); }
+      else if (a === 'heal') { cut = false; v2 = v1; fx = 'repl'; sfx('send'); setTimeout(() => sfx('ok'), 700); draw('Red reparada: las réplicas se sincronizan y <b>convergen</b> al mismo valor (consistencia eventual en AP).'); }
       else if (a === 'w') {
         if (!cut) { v1 = v2 = 35; fx = 'repl'; sfx('send'); setTimeout(() => sfx('pop'), 700); return draw('Sin partición, la escritura se replica y ambos nodos tienen 35 €. (Aquí manda PACELC: ¿esperas a replicar (C) o respondes ya (L)?)'); }
         fx = 'blocked'; sfx('send'); setTimeout(() => sfx('bad'), 550);
@@ -119,6 +129,7 @@ T6.stations.push({
         else { last = 'stale'; fx = 'rstale'; sfx('lock'); draw('<b>AP:</b> Nodo 2 responde <b>30 €</b>, un dato viejo (stale). El sistema está <b>disponible</b>, pero <b>no es consistente</b> hasta que se repare la red.'); }
       } });
     intro();
+    Anim.mount(root);
   },
   chuleta: [
     ['CAP', 'Con partición de red solo puedes garantizar 2 de 3 → en la práctica, <b>C o A</b> (P es innegociable)'],
@@ -150,8 +161,11 @@ T6.stations.push({
       <span class="lbl">Cassandra:</span><button class="btn sm" data-p="one">ONE</button><button class="btn sm" data-p="quorum">QUORUM</button><button class="btn sm" data-p="all">ALL</button></div>
     <div class="legend"><span><i style="background:var(--bluel);border:2px solid var(--blue)"></i>confirmó la escritura (W)</span><span><i style="background:var(--panel2);box-shadow:inset 0 -4px 0 var(--s2)"></i>consultada en la lectura (R)</span><span><i style="background:var(--okl);border:2px solid var(--ok)"></i>solape ✓</span></div>
     <div class="repl"></div><div class="verdict"></div><div class="cap small"></div></div>
+  <div class="grid2 blk">
+    <div class="kc lc" style="--c:var(--ok)"><h5>W + R &gt; N: siempre se solapan</h5><p>La lectura toca al menos una réplica que recibió la escritura, y se devuelve la versión más nueva.</p>${Anim2.quorum(true)}</div>
+    <div class="kc lc" style="--c:var(--bad)"><h5>W + R ≤ N: pueden no tocarse</h5><p>La escritura y la lectura caen en réplicas distintas: la lectura devuelve un dato viejo.</p>${Anim2.quorum(false)}</div></div>
   <div class="blk"><h4>Juega: tumba réplicas, escribe y lee</h4><div class="sim qplay" data-sim="qp">
-    <div class="qclient"><button class="btn sm pri" data-a="w">✍ Escribir v2</button><div class="fbox qcl">💻 Cliente</div><button class="btn sm" data-a="r">👁 Leer</button><button class="btn sm ghost" data-a="reset">⟲</button></div>
+    <div class="qclient"><button class="btn sm pri" data-a="w">Escribir v2</button><div class="fbox qcl">Cliente</div><button class="btn sm" data-a="r">Leer</button><button class="btn sm ghost" data-a="reset">⟲</button></div>
     <div class="repl qrep"></div><div class="cap"></div></div></div>
   <div class="grid2 blk"><div>${T6.tables.quorum}</div><div>${T6.tables.cassCL}</div></div>
   <div class="grid2 blk"><div><h4 class="small muted">cqlsh — nivel por operación</h4><pre><span class="c">-- CONSISTENCY es un comando de cqlsh (no es CQL)</span>
@@ -167,7 +181,7 @@ CONSISTENCY ALL;     INSERT INTO pedidos (...) VALUES (...);
       $('[data-k=N]', sim).value = v.N; ['N', 'W', 'R'].forEach(k => $('.v' + k, sim).textContent = v[k]);
       const { N, W, R } = v; const rep = $('.repl', sim); rep.style.setProperty('--n', N);
       // worst case: write goes to the first W replicas, read asks the last R replicas
-      rep.innerHTML = Array.from({ length: N }, (_, i) => { const w = i < W, r = i >= N - R; return `<div class="rbox ${w && r ? 'both' : w ? 'w' : ''} ${r ? 'r' : ''}"><span class="ic">${w ? '🆕' : '🕰'}</span>Réplica ${i + 1}<br><span class="tiny">${w ? 'v2 (nuevo)' : 'v1 (viejo)'}</span></div>`; }).join('');
+      rep.innerHTML = Array.from({ length: N }, (_, i) => { const w = i < W, r = i >= N - R; return `<div class="rbox ${w && r ? 'both' : w ? 'w' : ''} ${r ? 'r' : ''}"><span class="ic">${dbIco()}</span>Réplica ${i + 1}<br><span class="tiny">${w ? 'v2 (nuevo)' : 'v1 (viejo)'}</span></div>`; }).join('');
       const ok = W + R > N, maj = Math.floor(N / 2) + 1, vd = $('.verdict', sim);
       if (vd.dataset.ok !== String(ok)) { if (vd.dataset.ok) sfx(ok ? 'ok' : 'bad'); vd.dataset.ok = ok; vd.animate([{ transform: 'scale(.97)' }, { transform: 'none' }], { duration: 250 }); } else sfx('tick');
       vd.className = 'verdict ' + (ok ? 'ok' : 'bad');
@@ -178,8 +192,8 @@ CONSISTENCY ALL;     INSERT INTO pedidos (...) VALUES (...);
     const qp = $('[data-sim=qp]', root); let ver, dead, busy = false;
     const qBoxes = () => $$('.rbox', qp);
     const qDraw = (hit = {}) => { const rep = $('.qrep', qp); rep.style.setProperty('--n', v.N);
-      rep.innerHTML = ver.map((x, i) => `<div class="rbox ${dead[i] ? 'dead' : ''} ${x === 2 ? 'v2' : ''} ${hit.w?.includes(i) ? 'hitw' : ''} ${hit.r?.includes(i) ? 'hitr' : ''}" data-i="${i}"><span class="ic">${dead[i] ? '💀' : '🗄'}</span>Réplica ${i + 1}<span class="ver">v${x}</span></div>`).join(''); };
-    const qReset = msg => { ver = Array(v.N).fill(1); dead = Array(v.N).fill(false); qDraw(); $('.cap', qp).innerHTML = msg || `N = ${v.N}, W = ${v.W}, R = ${v.R}. <b>Haz clic en una réplica</b> para tumbarla 💀 y luego escribe y lee. (Peor caso: la escritura llega a las primeras W réplicas vivas y la lectura pregunta a las últimas R vivas.)`; };
+      rep.innerHTML = ver.map((x, i) => `<div class="rbox ${dead[i] ? 'dead' : ''} ${x === 2 ? 'v2' : ''} ${hit.w?.includes(i) ? 'hitw' : ''} ${hit.r?.includes(i) ? 'hitr' : ''}" data-i="${i}"><span class="ic">${dbIco(dead[i])}</span>Réplica ${i + 1}<span class="ver">v${x}</span></div>`).join(''); };
+    const qReset = msg => { ver = Array(v.N).fill(1); dead = Array(v.N).fill(false); qDraw(); $('.cap', qp).innerHTML = msg || `N = ${v.N}, W = ${v.W}, R = ${v.R}. <b>Haz clic en una réplica</b> para tumbarla y luego escribe y lee. (Peor caso: la escritura llega a las primeras W réplicas vivas y la lectura pregunta a las últimas R vivas.)`; };
     qp.addEventListener('click', async e => {
       if (busy) return; const box = e.target.closest('.rbox');
       if (box) { const i = +box.dataset.i; dead[i] = !dead[i]; sfx(dead[i] ? 'crash' : 'ok'); qDraw(); return; }
@@ -198,13 +212,14 @@ CONSISTENCY ALL;     INSERT INTO pedidos (...) VALUES (...);
           await Promise.all(tg.map((i, k) => travel(qBoxes()[i], cl, { color: ver[i] === 2 ? 'var(--ok)' : 'var(--warn)', label: 'v' + ver[i], delay: k * 110, sound: false })));
           const got = Math.max(...tg.map(i => ver[i])), w2 = ver.some(x => x === 2);
           if (got === 2) { sfx('win'); cap.innerHTML = `✓ Lees <b>v2</b>: al menos una de las ${v.R} réplicas consultadas tenía el dato nuevo (<b>solape</b>) y se devuelve la versión más reciente.`; }
-          else { sfx('bad'); cap.innerHTML = !w2 ? 'Lees v1: todavía no has escrito v2. Pulsa ✍ primero.'
-            : `⚠ Lees <b>v1 (stale)</b>: ninguna de las ${v.R} réplicas consultadas tenía la escritura. ${v.W + v.R > v.N ? 'Aquí W + R &gt; N, pero la réplica con v2 que daba el solape está <b>caída</b>.' : `W + R = ${v.W + v.R} ≤ N = ${v.N}: no hay solape garantizado.`}`; } }
+          else { sfx('bad'); cap.innerHTML = !w2 ? 'Lees v1: todavía no has escrito v2. Pulsa «Escribir v2» primero.'
+            : `Lees <b>v1 (stale)</b>: ninguna de las ${v.R} réplicas consultadas tenía la escritura. ${v.W + v.R > v.N ? 'Aquí W + R &gt; N, pero la réplica con v2 que daba el solape está <b>caída</b>.' : `W + R = ${v.W + v.R} ≤ N = ${v.N}: no hay solape garantizado.`}`; } }
       } finally { busy = false; }
     });
     $$('input[type=range]', sim).forEach(i => i.addEventListener('input', () => { v[i.dataset.k] = +i.value; draw(); qReset(); }));
     sim.addEventListener('click', e => { const p = e.target.closest('[data-p]')?.dataset.p; if (!p) return; const m = Math.floor(v.N / 2) + 1; v.W = v.R = p === 'one' ? 1 : p === 'all' ? v.N : m; draw(); qReset(); });
     draw(); qReset();
+    Anim.mount(root);
   },
   chuleta: [
     ['Fórmula', '<b>W + R &gt; N</b> → solape → consistencia fuerte'],
@@ -239,6 +254,7 @@ T6.stations.push({
     <div class="kc"><h5>Eventual</h5><p>Las réplicas convergen «en algún momento». Puedes leer un valor viejo durante unos ms.</p></div>
     <div class="kc"><h5>Causal</h5><p>Si A causó B, todo nodo ve A antes que B. Ej.: el comentario aparece antes que su like. Se implementa con vectores de causalidad.</p></div>
     <div class="kc"><h5>Bounded staleness</h5><p>La lectura puede estar desfasada, pero como máximo <i>k</i> escrituras o <i>t</i> segundos (Cosmos DB).</p></div></div>
+  <div class="blk"><h4>¿Qué devuelve una lectura después de escribir?</h4><div class="sim">${Anim2.timeline()}</div></div>
   <div class="blk"><h4>Fuerte vs eventual vs causal</h4><div class="sim" data-sim="se"><div class="sim-ctrl">${segHTML('m', [['f', 'Fuerte'], ['e', 'Eventual'], ['c', 'Causal (comentario → like)']], 'f')}</div><div class="seq"></div><div class="cap"></div><div class="bar"></div></div></div>
   <div class="blk"><h4>MongoDB Read Concern</h4><div class="sim" data-sim="rc">
     <div class="sim-ctrl">${segHTML('rc', [['local', 'local'], ['majority', 'majority'], ['linearizable', 'linearizable']], 'local')}</div>
@@ -254,7 +270,7 @@ db.pedidos.find({}).readConcern(<span class="s">"linearizable"</span>)  <span cl
     const D = {
       f: { m: [{ f: 0, t: 1, l: 'UPDATE precio = 35', s: 0 }, { f: 1, t: 2, l: 'sincronizar ANTES de responder', s: 1 }, { f: 2, t: 1, l: 'ACK', s: 2 }, { f: 1, t: 0, l: 'OK', s: 3, c: 'ok' }, { f: 0, t: 2, l: 'SELECT precio → 35 €', s: 4, c: 'ok' }], st: [['', '35', '30'], ['', '35', '30→35'], ['', '35', '35'], ['✓', '35', '35'], ['35 ✓', '35', '35']],
         c: ['El cliente actualiza el precio.', 'El primario sincroniza con la réplica <b>antes</b> de responder…', '…espera el ACK…', '…y solo entonces confirma. Latencia alta.', 'Cualquier lectura, incluso en la réplica, devuelve <b>siempre el último valor</b>.'] },
-      e: { m: [{ f: 0, t: 1, l: 'UPDATE precio = 35', s: 0 }, { f: 1, t: 0, l: 'OK (sin esperar)', s: 1, c: 'ok' }, { f: 0, t: 2, l: 'SELECT precio → 30 € (stale)', s: 2, c: 'bad' }, { f: 1, t: 2, l: '…ms después: sincroniza', s: 3, d: 1 }, { f: 0, t: 2, l: 'SELECT precio → 35 € (convergió)', s: 4, c: 'ok' }], st: [['', '35', '30'], ['✓', '35', '30'], ['30 😕', '35', '30'], ['', '35', '35'], ['35 ✓', '35', '35']],
+      e: { m: [{ f: 0, t: 1, l: 'UPDATE precio = 35', s: 0 }, { f: 1, t: 0, l: 'OK (sin esperar)', s: 1, c: 'ok' }, { f: 0, t: 2, l: 'SELECT precio → 30 € (stale)', s: 2, c: 'bad' }, { f: 1, t: 2, l: '…ms después: sincroniza', s: 3, d: 1 }, { f: 0, t: 2, l: 'SELECT precio → 35 € (convergió)', s: 4, c: 'ok' }], st: [['', '35', '30'], ['✓', '35', '30'], ['30 (viejo)', '35', '30'], ['', '35', '35'], ['35 ✓', '35', '35']],
         c: ['El cliente actualiza el precio.', 'El primario responde OK <b>sin esperar</b> a la réplica. Es rápido.', 'Una lectura en la réplica devuelve <b>30 €, un dato viejo</b>: es la ventana de desfase.', 'Unos milisegundos después, la réplica se sincroniza.', 'Ahora sí devuelve 35 €: <b>ha convergido</b>. Eso es la consistencia eventual.'] },
       c: { m: [{ f: 0, t: 1, l: 'A: publicar comentario', s: 0 }, { f: 0, t: 1, l: 'B: like (A → B)', s: 1 }, { f: 1, t: 2, l: 'sincronizar A y B en orden causal', s: 2 }, { f: 0, t: 2, l: 'leer timeline → comentario, luego like', s: 3, c: 'ok' }], st: [['', 'A', '—'], ['', 'A, B', '—'], ['', 'A, B', 'A → B'], ['✓', 'A, B', 'A, B']],
         c: ['Un usuario publica un comentario (A).', 'Después da like a ese comentario (B). B depende causalmente de A.', 'La consistencia causal garantiza que todo nodo recibe A antes que B.', 'Ningún nodo muestra el like sin el comentario. Con consistencia eventual pura podría pasar, porque los mensajes viajan por caminos distintos.'] }
@@ -265,12 +281,19 @@ db.pedidos.find({}).readConcern(<span class="s">"linearizable"</span>)  <span cl
 
     const rc = $('[data-sim=rc]', root);
     const R = {
-      local: ['⚡ Mínima', '😱 Posible doble venta', 'La réplica de Madrid responde al instante, pero si Tokio aún no se ha sincronizado, otro cliente en Tokio puede comprar el mismo producto. Úsalo para feeds, métricas y dashboards.'],
-      majority: ['⏱ Media', '✅ Seguro', 'Solo se leen datos que ya tiene la mayoría de réplicas, así que no se ve nada que pueda deshacerse con un rollback. Úsalo para pagos y pedidos.'],
-      linearizable: ['🐢 Alta', '🛡 Máxima', 'La lectura siempre devuelve el último valor escrito, como si hubiera un solo nodo. Úsalo para transferencias y concurrencia estricta.']
+      local: [1, 'Mínima', 1, 'Posible doble venta', 'La réplica de Madrid responde al instante, pero si Tokio aún no se ha sincronizado, otro cliente en Tokio puede comprar el mismo producto. Úsalo para feeds, métricas y dashboards.'],
+      majority: [2, 'Media', 2, 'Seguro', 'Solo se leen datos que ya tiene la mayoría de réplicas, así que no se ve nada que pueda deshacerse con un rollback. Úsalo para pagos y pedidos.'],
+      linearizable: [3, 'Alta', 3, 'Máxima', 'La lectura siempre devuelve el último valor escrito, como si hubiera un solo nodo. Úsalo para transferencias y concurrencia estricta.']
     };
-    const dr = k => { const [lat, saf, txt] = R[k]; $('.rcv', rc).innerHTML = `<div class="stat"><span class="tiny">Latencia</span><b>${lat}</b></div><div class="stat"><span class="tiny">Seguridad</span><b>${saf}</b></div><div class="stat"><span class="tiny">readConcern</span><b class="mono">"${k}"</b></div>`; $('.cap', rc).innerHTML = txt; };
+    /* two meters that slide when the level changes (latency: more is worse; safety: more is better) */
+    const C3 = ['var(--ok)', 'var(--warn)', 'var(--bad)'];
+    $('.rcv', rc).innerHTML = `<div class="stat"><span class="tiny">Latencia</span><div class="meter"><i data-m="lat"></i></div><b data-v="lat"></b></div><div class="stat"><span class="tiny">Seguridad</span><div class="meter"><i data-m="saf"></i></div><b data-v="saf"></b></div><div class="stat"><span class="tiny">readConcern</span><b class="mono" data-v="k"></b></div>`;
+    const dr = k => { const [lat, latL, saf, safL, txt] = R[k];
+      Object.assign($('[data-m=lat]', rc).style, { width: lat * 33.3 + '%', background: C3[lat - 1] }); $('[data-v=lat]', rc).textContent = latL;
+      Object.assign($('[data-m=saf]', rc).style, { width: saf * 33.3 + '%', background: C3[3 - saf] }); $('[data-v=saf]', rc).textContent = safL;
+      $('[data-v=k]', rc).textContent = `"${k}"`; $('.cap', rc).innerHTML = txt; };
     onSeg(rc, 'rc', dr); dr('local');
+    Anim.mount(root);
   },
   chuleta: [
     ['Fuerte', 'Siempre el último valor · latencia alta · SQL tradicional, Spanner'],
@@ -299,13 +322,13 @@ T6.stations.push({
   body: () => `<div class="sim" data-sim="vc">
     <div class="sim-ctrl"><span class="lbl">Evento local:</span><button class="btn sm" data-a="l" data-n="0">A</button><button class="btn sm" data-a="l" data-n="1">B</button><button class="btn sm" data-a="l" data-n="2">C</button>
       <span class="lbl">Enviar:</span><button class="btn sm" data-a="s" data-f="0" data-t="1">A → B</button><button class="btn sm" data-a="s" data-f="1" data-t="2">B → C</button><button class="btn sm" data-a="s" data-f="2" data-t="0">C → A</button><button class="btn sm" data-a="s" data-f="0" data-t="2">A → C</button>
-      <button class="btn sm" data-a="cart">🛒 Escenario carrito Dynamo</button><button class="btn sm" data-a="reset">⟲</button></div>
+      <button class="btn sm" data-a="cart">Escenario carrito Dynamo</button><button class="btn sm" data-a="reset">⟲</button></div>
     <div class="vc-lanes"></div>
     <div class="cap">Crea eventos y luego <b>haz clic en dos eventos</b> para compararlos.</div></div>
   <div class="grid3 blk">
-    <div class="kc"><h5>Evento local</h5><p>El nodo incrementa <b>su propio</b> contador.</p></div>
-    <div class="kc"><h5>Recibir un mensaje</h5><p>Se queda con el <b>máximo</b> componente a componente y luego incrementa el suyo.</p></div>
-    <div class="kc"><h5>Comparar</h5><p>V1 ≤ V2 en todos los componentes → V1 <b>causó</b> V2. Si no, son <b>concurrentes</b> → conflicto (LWW o fusión por la app).</p></div></div>
+    <div class="kc"><h5>Evento local</h5><p>El nodo incrementa <b>su propio</b> contador.</p>${Anim2.vcLocal()}</div>
+    <div class="kc"><h5>Recibir un mensaje</h5><p>Se queda con el <b>máximo</b> componente a componente y luego incrementa el suyo.</p>${Anim2.vcRecv()}</div>
+    <div class="kc"><h5>Comparar</h5><p>V1 ≤ V2 en todos los componentes → V1 <b>causó</b> V2. Si no, son <b>concurrentes</b> → conflicto (LWW o fusión por la app).</p>${Anim2.vcCompare()}</div></div>
   <div class="case"><b>Carrito de Amazon (Dynamo):</b> un usuario añade «zapatos» en el nodo A y otro añade «calcetines» en el nodo B durante una partición. Al resolverse, <code>{A:2}</code> vs <code>{B:2}</code> son incomparables → conflicto detectado → la app <b>fusiona</b> los carritos (zapatos + calcetines). Sin vector clocks, una escritura se perdería en silencio.</div>
   <pre><span class="c"># Escritura concurrente en Dynamo (diapositiva)</span>
 Nodo A: precio = 10 → VC {A:1}      Nodo B: precio = 15 → VC {B:1}
@@ -330,7 +353,7 @@ Nodo A: precio = 20 → VC {A:2}      Nodo B: precio = 25 → VC {B:2}
         if (sel.length === 2) { const [a, b] = sel.map(id => { const [n, k] = id.split(':').map(Number); return ev[n][k].v; });
           const r = leq(a, b) && !leq(b, a) ? `<b>${vs(a)} → ${vs(b)}</b>: el primero ≤ el segundo en todos los componentes, así que <b>lo causó</b> (happened-before). Sin conflicto.`
             : leq(b, a) && !leq(a, b) ? `<b>${vs(b)} → ${vs(a)}</b>: el segundo causó el primero. Sin conflicto.`
-            : leq(a, b) ? 'Son el mismo vector.' : `<b>${vs(a)} ∥ ${vs(b)}</b>: ninguno domina al otro → <b>CONCURRENTES ⚠ conflicto</b>. La aplicación debe resolverlo (LWW o fusión).`;
+            : leq(a, b) ? 'Son el mismo vector.' : `<b>${vs(a)} ∥ ${vs(b)}</b>: ninguno domina al otro → <b>CONCURRENTES → conflicto</b>. La aplicación debe resolverlo (LWW o fusión).`;
           sfx(r.includes('CONCURRENTES') ? 'bad' : 'ok'); return draw(r); }
         return draw('Elige un segundo evento para comparar.'); }
       const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; sel = [];
@@ -339,11 +362,12 @@ Nodo A: precio = 20 → VC {A:2}      Nodo B: precio = 25 → VC {B:2}
       if (a === 's') { const f = +b.dataset.f, t = +b.dataset.t; send(f, t); const rid = t + ':' + (ev[t].length - 1);
         draw('Mensaje: el emisor incrementa su contador; el receptor toma el <b>máximo</b> componente a componente y luego incrementa el suyo.');
         const re = $(`[data-id="${rid}"]`, sim); re.classList.add('late');
-        travel($(`[data-id="${f}:${ev[f].length - 1}"]`, sim), re, { label: '✉', ms: 600, delay: 150 }).then(() => sfx('pop')); return; }
+        travel($(`[data-id="${f}:${ev[f].length - 1}"]`, sim), re, { label: 'VC', ms: 600, delay: 150 }).then(() => sfx('pop')); return; }
       if (a === 'cart') { setTimeout(() => sfx('bad'), 200); ev = [[], [], []]; clk = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; local(0, 'precio=10'); local(1, 'precio=15'); local(0, '+zapatos'); local(1, '+calcetines');
-        sel = ['0:1', '1:1']; draw('🛒 Partición: A escribe <code>{A:2}</code> y B escribe <code>{B:2}</code>. Ninguno ≤ el otro → <b>conflicto detectado</b>. Dynamo puede usar LWW (se pierde una escritura) o dejar que la app fusione: zapatos + calcetines.'); }
+        sel = ['0:1', '1:1']; draw('Partición: A escribe <code>{A:2}</code> y B escribe <code>{B:2}</code>. Ninguno ≤ el otro → <b>conflicto detectado</b>. Dynamo puede usar LWW (se pierde una escritura) o dejar que la app fusione: zapatos + calcetines.'); }
     });
     reset();
+    Anim.mount(root);
   },
   chuleta: [
     ['Vector clock', 'Cada nodo mantiene <b>un contador por cada nodo</b> conocido'],
@@ -369,22 +393,27 @@ T6.stations.push({
     <div class="seq"></div><div class="bar"></div><div class="grid2" style="align-items:start"><pre class="code"></pre><div class="cap"></div></div></div>
   <div class="blk">${T6.tables.concurrency}</div>
   <div class="grid2 blk">
-    <div class="kc"><h5>Contención</h5><p>Cuántos procesos compiten por los mismos datos (alta en el saldo de una cuenta, baja en un catálogo).</p></div>
-    <div class="kc"><h5>Throughput</h5><p>Operaciones completadas por unidad de tiempo (ops/s).</p></div>
-    <div class="kc"><h5>Overhead</h5><p>El «impuesto» de coordinar (locks, comprobaciones de versión, TTL).</p></div>
-    <div class="kc"><h5>Deadlock</h5><p>A bloquea la fila 1 y espera la 2; B bloquea la 2 y espera la 1 → esperan para siempre. Riesgo real en el pesimista.</p></div></div>
+    <div class="terms">
+      <div class="kc lc" style="--c:var(--s2)"><h5>Contención</h5><p>Cuántos procesos compiten por los mismos datos (alta en el saldo de una cuenta, baja en un catálogo).</p></div>
+      <div class="kc lc" style="--c:var(--ok)"><h5>Throughput</h5><p>Operaciones completadas por unidad de tiempo (ops/s).</p></div>
+      <div class="kc lc" style="--c:var(--blue)"><h5>Overhead</h5><p>El «impuesto» de coordinar (locks, comprobaciones de versión, TTL).</p></div></div>
+    <div class="kc lc" style="--c:var(--bad)"><h5>Deadlock</h5><p>A bloquea la fila 1 y espera la 2; B bloquea la 2 y espera la 1 → esperan para siempre. Riesgo real en el pesimista.</p>${Anim2.deadlock()}</div></div>
   <div class="blk">${dragSortHTML([['Bizum (transferir saldo)', 'Pesimista'], ['Ticketmaster (500.000 personas, 50.000 entradas)', 'Optimista'], ['Wallapop (1 artículo, pocos compradores)', 'Mixta'], ['Booking/Airbnb (habitación 15 min mientras pagas)', 'Soft hold']], ['Pesimista', 'Optimista', 'Mixta', 'Soft hold'], '¿Qué estrategia usa cada empresa? Arrastra')}</div>
-  <div class="blk"><h4>Idempotencia</h4><div class="sim" data-sim="idem">
-    <div class="sim-ctrl">${segHTML('id', [['no', 'Sin requestId (INCR)'], ['si', 'Con requestId']], 'no')}<button class="btn sm pri" data-a="send">📨 Enviar «añadir 1 entrada»</button><button class="btn sm" data-a="retry">⏱ Timeout → reenviar</button><button class="btn sm" data-a="reset">⟲</button></div>
+  <div class="blk"><h4>Idempotencia</h4>
+  <div class="grid2" style="margin-bottom:12px">
+    <div class="kc"><h5>Repetir la misma petición</h5><p><code>SET</code> deja siempre el mismo estado; <code>INCR</code> suma en cada reintento.</p>${Anim2.idemSetIncr()}</div>
+    <div class="kc"><h5>Patrón requestId</h5><p>El servidor guarda los IDs ya procesados y descarta un reintento con el mismo ID.</p>${Anim2.idemReqId()}</div></div>
+  <div class="sim" data-sim="idem">
+    <div class="sim-ctrl">${segHTML('id', [['no', 'Sin requestId (INCR)'], ['si', 'Con requestId']], 'no')}<button class="btn sm pri" data-a="send">Enviar «añadir 1 entrada»</button><button class="btn sm" data-a="retry">Timeout → reenviar</button><button class="btn sm" data-a="reset">⟲</button></div>
     <div class="grid3"><div class="stat"><span class="tiny">entradas en el carrito</span><span class="big-num cnt">0</span></div><div class="stat"><span class="tiny">peticiones recibidas</span><span class="big-num req">0</span></div><div class="stat"><span class="tiny">requestIds procesados</span><span class="mono ids small">—</span></div></div>
     <div class="cap"></div></div></div>
   <div class="case"><b>Black Friday en Amazon:</b> stock con <code>UPDATE productos SET stock = stock - 1 WHERE id = ? AND stock &gt;= 1</code> (si afecta 0 filas → 409), carrito en Redis (eventual) y pagos con ACID en MySQL.</div>`,
   mount(root) {
     const sim = $('[data-sim=race]', root); const L = ['Ana', 'BD / Redis', 'Luis'];
     const D = {
-      pes: { code: `BEGIN;\nSELECT stock FROM productos\n  WHERE id = 100 FOR UPDATE;  -- 🔒\nUPDATE productos SET stock = stock - 1\n  WHERE id = 100;\nCOMMIT;`,
-        m: [{ f: 0, t: 1, l: 'SELECT … FOR UPDATE 🔒', s: 0 }, { f: 2, t: 1, l: 'SELECT … FOR UPDATE', s: 1 }, { f: 1, t: 2, l: '⏳ espera (fila bloqueada)', s: 1, c: 'bad' }, { f: 0, t: 1, l: 'UPDATE stock=0 · COMMIT 🔓', s: 2, c: 'ok' }, { f: 1, t: 2, l: 'lock concedido · stock = 0 → sin stock', s: 3 }],
-        st: [['🔒', 'stock 1', ''], ['🔒', 'stock 1', '⏳'], ['✓ comprado', 'stock 0', '⏳'], ['✓', 'stock 0', '✗ agotado']],
+      pes: { code: `BEGIN;\nSELECT stock FROM productos\n  WHERE id = 100 FOR UPDATE;  -- bloquea la fila\nUPDATE productos SET stock = stock - 1\n  WHERE id = 100;\nCOMMIT;`,
+        m: [{ f: 0, t: 1, l: 'SELECT … FOR UPDATE (bloquea)', s: 0 }, { f: 2, t: 1, l: 'SELECT … FOR UPDATE', s: 1 }, { f: 1, t: 2, l: 'espera (fila bloqueada)', s: 1, c: 'bad' }, { f: 0, t: 1, l: 'UPDATE stock=0 · COMMIT (libera)', s: 2, c: 'ok' }, { f: 1, t: 2, l: 'lock concedido · stock = 0 → sin stock', s: 3 }],
+        st: [['lock', 'stock 1', ''], ['lock', 'stock 1', 'espera'], ['✓ comprado', 'stock 0', 'espera'], ['✓', 'stock 0', '✗ agotado']],
         c: ['Ana lee el stock <b>bloqueando la fila</b> hasta su COMMIT.', 'Luis intenta lo mismo y <b>espera</b> (no falla, espera). Throughput bajo.', 'Ana compra y hace COMMIT, que libera el lock.', 'Luis obtiene el lock y ve stock 0. Nunca hay doble venta (doble gasto en Bizum). Riesgo: <b>deadlocks</b>.'] },
       opt: { code: `SELECT id, stock, version FROM entradas\n  WHERE evento_id = 1;     -- sin bloqueo\nUPDATE entradas\n  SET stock = stock - 1, version = version + 1\n  WHERE evento_id = 1 AND version = @version;\n-- affected_rows = 0 → 409 Conflict → reintentar`,
         m: [{ f: 0, t: 1, l: 'SELECT → v=7', s: 0 }, { f: 2, t: 1, l: 'SELECT → v=7', s: 0 }, { f: 0, t: 1, l: 'UPDATE … WHERE version=7', s: 1 }, { f: 1, t: 0, l: '1 fila ✓ (v=8)', s: 1, c: 'ok' }, { f: 2, t: 1, l: 'UPDATE … WHERE version=7', s: 2 }, { f: 1, t: 2, l: '0 filas → 409 Conflict', s: 2, c: 'bad' }, { f: 2, l: 'reintenta con backoff', s: 3 }],
@@ -395,8 +424,8 @@ T6.stations.push({
         st: [['', 'reservado=false', ''], ['✓', 'reservado=true', ''], ['✓', 'reservado=true', '✗']],
         c: ['Ana lanza <b>una sola sentencia atómica</b>: sin BEGIN/COMMIT y sin SELECT previo.', 'La condición <code>reservado = false</code> se cumple → 1 fila → reservado.', 'La misma sentencia de Luis ya no cumple la condición → 0 filas. Es simple y rapidísimo (Wallapop).'] },
       soft: { code: `SETNX reserva:habitacion:42 usuario:12345\nEXPIRE reserva:habitacion:42 900   # 15 min\n# (equivalente: SET key val NX EX 900)\n# pago OK → DEL reserva:habitacion:42\n# sin pago → expira sola`,
-        m: [{ f: 0, t: 1, l: 'SETNX reserva:hab:42 + EXPIRE 900', s: 0 }, { f: 1, t: 0, l: '1 → hold 15 min ✓', s: 0, c: 'ok' }, { f: 2, t: 1, l: 'SETNX reserva:hab:42', s: 1 }, { f: 1, t: 2, l: '0 → ocupada', s: 1, c: 'bad' }, { f: 1, l: '⏰ TTL expira (Ana no pagó)', s: 2 }, { f: 2, t: 1, l: 'SETNX → 1 ✓', s: 3, c: 'ok' }],
-        st: [['⏳ hold', 'key (TTL 900)', ''], ['⏳', 'key (TTL 612)', '✗'], ['…', '(sin key)', ''], ['', 'key Luis', '✓ hold']],
+        m: [{ f: 0, t: 1, l: 'SETNX reserva:hab:42 + EXPIRE 900', s: 0 }, { f: 1, t: 0, l: '1 → hold 15 min ✓', s: 0, c: 'ok' }, { f: 2, t: 1, l: 'SETNX reserva:hab:42', s: 1 }, { f: 1, t: 2, l: '0 → ocupada', s: 1, c: 'bad' }, { f: 1, l: 'TTL expira (Ana no pagó)', s: 2 }, { f: 2, t: 1, l: 'SETNX → 1 ✓', s: 3, c: 'ok' }],
+        st: [['hold', 'key (TTL 900)', ''], ['hold', 'key (TTL 612)', '✗'], ['…', '(sin key)', ''], ['', 'key Luis', '✓ hold']],
         c: ['Ana selecciona la habitación: Redis crea la reserva <b>solo si no existe</b> (NX) con un TTL de 15 min.', 'Luis lo intenta: la clave existe → 0 → ocupada.', 'Ana no paga: el <b>TTL expira</b> y la reserva se libera sola, sin intervención humana.', 'Luis ya puede reservar. Nadie bloquea el inventario indefinidamente (Booking/Airbnb).'] }
     };
     let k = 'pes', stp; const draw = i => { $('.seq', sim).innerHTML = seqSVG(L, D[k].m, i, D[k].st); $('.code', sim).textContent = D[k].code; $('.cap', sim).innerHTML = `<b>Paso ${i + 1}.</b> ${D[k].c[i]}`; };
@@ -411,10 +440,11 @@ T6.stations.push({
       if (a === 'send') { lastId = 'req-' + (++n); }
       if (!lastId) return show('Primero envía una petición.');
       req++;
-      if (mode === 'no') { cnt++; sfx(a === 'retry' ? 'bad' : 'ok'); show(a === 'retry' ? '😱 El reintento se ha ejecutado otra vez: <b>entrada duplicada</b>. INCR no es idempotente (cada ejecución incrementa).' : 'Petición procesada (INCR). Ahora imagina que la respuesta se pierde por un timeout…'); }
+      if (mode === 'no') { cnt++; sfx(a === 'retry' ? 'bad' : 'ok'); show(a === 'retry' ? 'El reintento se ha ejecutado otra vez: <b>entrada duplicada</b>. INCR no es idempotente (cada ejecución incrementa).' : 'Petición procesada (INCR). Ahora imagina que la respuesta se pierde por un timeout…'); }
       else if (done.has(lastId)) sfx('lock'), show(`✓ <code>${lastId}</code> ya estaba procesado → se ignora. El resultado es el mismo aunque se ejecute varias veces: <b>idempotente</b>.`);
       else { done.add(lastId); cnt++; sfx('ok'); show(`Procesada <code>${lastId}</code> y guardada en la lista de IDs procesados. Prueba a reenviarla.`); } });
     show('El servidor ejecuta <code>INCR carrito</code> cada vez que llega una petición: <b>no es idempotente</b>.');
+    Anim.mount(root);
   },
   chuleta: [
     ['Pesimista', '<code>SELECT … FOR UPDATE</code> bloquea hasta COMMIT; los demás esperan · alta contención · throughput bajo · riesgo de deadlock → <b>Bizum, bancos</b>'],
