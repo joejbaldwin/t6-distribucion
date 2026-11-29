@@ -16,6 +16,50 @@
 </header>
 <main id="main"></main>
 <script>
+/* Keep the reading position when switching language. Both languages render the same
+   DOM structure (only the text differs), so we remember the element under the reading
+   line as a path of child indexes from #main, plus how far through that element the
+   line was, and put that same spot back under the same line after the reload. */
+var T6Pos = (function () {
+  var SVG = 'http://www.w3.org/2000/svg';
+  function line() { return Math.round(window.innerHeight * 0.3); }
+  /* child containing y, or else the nearest one (y falls in the gap between blocks) */
+  function kidAt(node, y) {
+    var best = -1, bestD = Infinity;
+    for (var i = 0; i < node.children.length; i++) {
+      var k = node.children[i], r = k.getBoundingClientRect();
+      if (!r.height || getComputedStyle(k).position === 'fixed') continue;
+      var d = y < r.top ? r.top - y : y >= r.bottom ? y - r.bottom : 0;
+      if (d < bestD) { best = i; bestD = d; if (!d) break; }
+    }
+    return { i: best, inside: bestD === 0 };
+  }
+  function save() {
+    var y = line(), node = document.getElementById('main'), path = [], k, r, at = null;
+    while (node.namespaceURI !== SVG && (k = kidAt(node, y)).i > -1) {
+      path.push(k.i); node = node.children[k.i];
+      if (!k.inside) {                                  /* in a gap: keep the pixel distance to the nearest edge */
+        r = node.getBoundingClientRect();
+        at = y < r.top ? { edge: 'top', px: y - r.top } : { edge: 'bottom', px: y - r.bottom };
+        break;
+      }
+    }
+    r = node.getBoundingClientRect();
+    return { hash: location.hash, y: y, path: path, at: at, frac: r.height ? (y - r.top) / r.height : 0,
+             ratio: window.scrollY / Math.max(1, document.documentElement.scrollHeight - window.innerHeight) };
+  }
+  function restore(p) {
+    var node = document.getElementById('main'), found = 0;
+    for (var i = 0; i < p.path.length && node.children[p.path[i]]; i++, found++) node = node.children[p.path[i]];
+    if (!found) { window.scrollTo(0, p.ratio * (document.documentElement.scrollHeight - window.innerHeight)); return; }
+    var r = node.getBoundingClientRect(), whole = found === p.path.length;
+    var spot = whole && p.at ? (p.at.edge === 'top' ? r.top : r.bottom) + p.at.px : r.top + (whole ? p.frac : 0) * r.height;
+    window.scrollTo(0, window.scrollY + spot - p.y);
+  }
+  return { save: save, restore: restore };
+})();
+</script>
+<script>
 /* Language: ?lang=en|es overrides, otherwise the last choice (localStorage), default Spanish.
    Spanish content lives in js/, the English copy in js/en/ (same file names). */
 (function () {
@@ -32,12 +76,38 @@
   if (lang === 'en') document.getElementById('sndBtn').title = 'Sound';
   btn.addEventListener('click', function () {
     try { localStorage.setItem(KEY, lang === 'en' ? 'es' : 'en'); } catch (e) {}
+    try { sessionStorage.setItem('t6-pos', JSON.stringify(T6Pos.save())); } catch (e) {}
     location.href = location.pathname + (lang === 'en' ? '?lang=es' : '?lang=en') + location.hash;
   });
   var dir = lang === 'en' ? 'js/en/' : 'js/';
   ['core', 'fx', 'data', 'anims', 'anims-s2', 's1', 's2', 's3', 'labs', 'practice', 'ec', 'app'].forEach(function (f) {
     document.write('<script src="' + dir + f + '.js"><\/script>');
   });
+})();
+</script>
+<script>
+/* runs after the page has rendered: put the reader back where they were before switching */
+(function () {
+  var p = null;
+  try { p = JSON.parse(sessionStorage.getItem('t6-pos')); sessionStorage.removeItem('t6-pos'); } catch (e) {}
+  if (!p || p.hash !== location.hash) return;
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  var root = document.documentElement, top = document.querySelector('.top'), main = document.getElementById('main');
+  var done = false, again = function () { if (!done) T6Pos.restore(p); };
+  root.classList.add('no-rv');                       /* measure without the fade-in offset */
+  again();
+  /* keep it pinned while the page settles (router anchor scroll at 30 ms, late layout
+     changes), until 1.5 s have passed or the reader scrolls by hand */
+  var ro = 'ResizeObserver' in window ? new ResizeObserver(again) : null;
+  if (ro) ro.observe(main);
+  var t1 = setTimeout(again, 60), t2 = setTimeout(again, 400);
+  var stop = function () {
+    if (done) return; done = true; clearTimeout(t1); clearTimeout(t2); if (ro) ro.disconnect();
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (ev) { window.removeEventListener(ev, stop); });
+    root.classList.remove('no-rv'); top.classList.remove('hidden');
+  };
+  ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (ev) { window.addEventListener(ev, stop, { passive: true }); });
+  setTimeout(function () { again(); stop(); }, 1500);
 })();
 </script>
 </body>
