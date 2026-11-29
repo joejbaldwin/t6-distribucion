@@ -2,7 +2,14 @@
 
 Web estática (HTML + CSS + JS, sin backend ni build) para estudiar el Tema 6 de
 Arquitectura de Datos (UC3M 2026/27). No guarda estado: cada visita empieza
-de cero.
+de cero (solo recuerda el idioma elegido).
+
+## Idiomas (ES / EN)
+El botón ES | EN de la barra superior cambia el idioma (también `?lang=en` o
+`?lang=es` en la URL). El contenido en español está en `js/*.js`; la copia en
+inglés está en `js/en/*.js`, con los mismos nombres de archivo. **Si cambias el
+contenido de un archivo en `js/`, aplica el mismo cambio a su copia en
+`js/en/`.**
 
 Web: https://joejbaldwin.github.io/t6-distribucion/
 
