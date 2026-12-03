@@ -13,7 +13,70 @@ T6.stations.push({
     ['Dirección de envío dentro del pedido', 'Embeber'], ['Productos de un catálogo de millones dentro de cada pedido', 'Referenciar'],
     ['Viaje de Uber con conductor, pasajeros y ruta', 'Embeber'], ['Comentarios ilimitados de un post viral (riesgo de superar 16 MB)', 'Referenciar'],
     ['Variantes (talla/color) de un producto en Shopify', 'Embeber'], ['Autores compartidos por muchos libros (N:M)', 'Referenciar']], ['Embeber', 'Referenciar'], '¿Embeber o referenciar? Arrastra cada caso')}</div>
-  <div class="case"><b>Uber/Shopify:</b> Uber empezó con documentos embebidos en MongoDB y, al cruzar viajes con pagos y conductores, pasó a un modelo <b>híbrido</b>: embebe lo que viaja junto (viaje + ubicaciones) y referencia lo compartido (conductores, vehículos). Shopify embebe las variantes en el producto y referencia los productos desde los pedidos.</div>`,
+  <div class="case"><b>Uber/Shopify:</b> Uber empezó con documentos embebidos en MongoDB y, al cruzar viajes con pagos y conductores, pasó a un modelo <b>híbrido</b>: embebe lo que viaja junto (viaje + ubicaciones) y referencia lo compartido (conductores, vehículos). Shopify embebe las variantes en el producto y referencia los productos desde los pedidos.
+    <p class="tiny" style="margin:8px 0 0">Esquemas ilustrativos para ver la idea, no los reales de Uber o Shopify.</p>
+    <div class="grid2" style="align-items:start">
+      <div><h5>Uber: antes (todo embebido)</h5>
+<pre><span class="c">// viajes</span>
+{
+  _id: ObjectId("…v1"),
+<span class="hl">  conductor: { nombre: "Luis", valoracion: 4.8,</span>
+<span class="hl">               coche: "Toyota Prius 1234-KLM" },</span>
+  ruta: [ { lat: 40.33, lng: -3.77 }, … ]
+}
+<span class="c">// ✘ Luis cambia de coche → hay que actualizar</span>
+<span class="c">//   sus miles de viajes (dato duplicado)</span></pre>
+        <h5>Uber: después (híbrido)</h5>
+<pre><span class="c">// viajes</span>
+{
+  _id: ObjectId("…v1"),
+<span class="hl">  conductor_id: ObjectId("…c7"), <span class="c">// REFERENCIA</span></span>
+<span class="hl">  vehiculo_id:  ObjectId("…h3"), <span class="c">// REFERENCIA</span></span>
+<span class="hl">  ruta: [                        <span class="c">// EMBEBIDO</span></span>
+    { lat: 40.33, lng: -3.77, t: "10:02" },
+    { lat: 40.42, lng: -3.70, t: "10:21" }
+  ],
+  precio: { base: 12.5, multiplicador: 1.3 }
+}
+<span class="c">// solo el viaje: 1 find, sin JOIN</span>
+db.viajes.findOne({ _id: ObjectId("…v1") })
+<span class="c">// con el conductor: + $lookup (≈ JOIN)</span>
+db.viajes.aggregate([
+  { $match: { _id: ObjectId("…v1") } },
+<span class="hl">  { $lookup: { from: "conductores",</span>
+<span class="hl">      localField: "conductor_id",</span>
+      foreignField: "_id", as: "conductor" } }
+])</pre></div>
+      <div><h5>Shopify: producto (variantes embebidas)</h5>
+<pre><span class="c">// productos</span>
+{
+  _id: ObjectId("…p1"),
+  titulo: "Camiseta básica",
+<span class="hl">  variantes: [                   <span class="c">// EMBEBIDO</span></span>
+    { sku: "CAM-S-NEG", talla: "S", color: "negro",
+      precio: 15, stock: 40 },
+    { sku: "CAM-M-NEG", talla: "M", color: "negro",
+      precio: 15, stock: 12 }
+  ]
+}
+<span class="c">// una variante solo existe dentro de su producto</span>
+<span class="c">// y la ficha las muestra todas: 1 find</span></pre>
+        <h5>Shopify: pedido (producto referenciado)</h5>
+<pre><span class="c">// pedidos</span>
+{
+  _id: ObjectId("…o9"),
+<span class="hl">  cliente_id: ObjectId("…u3"),   <span class="c">// REFERENCIA</span></span>
+  lineas: [
+<span class="hl">    { producto_id: ObjectId("…p1"), <span class="c">// REFERENCIA</span></span>
+      sku: "CAM-M-NEG", cantidad: 2,
+<span class="hl">      precio_unitario: 15 }      <span class="c">// copia</span></span>
+  ]
+}
+<span class="c">// el producto vive en el catálogo y lo usan miles</span>
+<span class="c">// de pedidos → referencia. El precio se copia a</span>
+<span class="c">// propósito: el pedido guarda el del momento de</span>
+<span class="c">// la compra (desnormalización intencionada)</span></pre></div>
+    </div></div>`,
   mount(root) {
     const sim = $('[data-sim=model]', root);
     const box = (t, f, c) => `<div class="kc" style="margin-bottom:6px;${c ? `border-left:4px solid ${c}` : ''}"><h5 class="mono">${t}</h5><p class="mono small">${f}</p></div>`;
@@ -126,14 +189,16 @@ T6.stations.push({
   id: 'cqrs', s: 3, title: 'CQRS y Event Sourcing', nodes: ['CQRS', 'Event Sourcing'], src: 'T6.3.5',
   one: 'CQRS separa el modelo de escritura (normalizado, ACID) del de lectura (desnormalizado, rápido). Event Sourcing guarda la secuencia de eventos en lugar del estado actual.',
   oneSub: 'Restaurant: kitchen (writes) and dining room (reads) are separate; Kafka is the corridor. Event sourcing = a bank statement, not just a balance.',
-  body: () => `<div class="sim" data-sim="cqrs"><div class="sim-ctrl"><button class="btn sm pri" data-a="cmd">✍ Command: crear pedido</button><button class="btn sm" data-a="qry">👁 Query: ver mis pedidos</button></div>
+  body: () => `<div class="sim" data-sim="cqrs"><div class="sim-ctrl"><button class="btn sm pri" data-a="cmd">✍ Command: crear pedido</button><button class="btn sm" data-a="qry">👁 Query: ver mis pedidos</button>
+      <span class="lbl">Animación:</span><button class="btn sm" data-a="pause">⏸ Pausar</button><button class="btn sm" data-a="step" disabled>Paso ▶</button><button class="btn sm" data-a="reset">⟲ Reiniciar contadores</button></div>
     <div class="flow"><div class="fbox" data-b="c">Command<small>CreateOrder</small></div><span class="farrow" data-b="a1">→</span>
       <div class="fbox" data-b="w">MySQL<small>escritura · normalizado · ACID</small></div><span class="farrow" data-b="a2">→</span>
       <div class="fbox" data-b="k">CDC / Kafka<small>propagación (1–5 s)</small></div><span class="farrow" data-b="a3">→</span>
       <div class="fbox" data-b="r">MongoDB<small>lectura · desnormalizado</small></div><span class="farrow" data-b="a4">←</span>
       <div class="fbox" data-b="q">Query<small>find, sin JOINs</small></div></div>
     <div class="grid3" style="margin-top:10px"><div class="stat"><span class="tiny">pedidos en el modelo de escritura</span><span class="big-num wc">0</span></div><div class="stat"><span class="tiny">pedidos en el modelo de lectura</span><span class="big-num rc">0</span></div><div class="stat"><span class="tiny">lectura</span><span class="big-num">1–5 ms</span><span class="tiny">vs 50–200 ms con 3 JOINs</span></div></div>
-    <div class="cap">Crea un pedido y consulta <b>inmediatamente</b>: ¿aparece?</div></div>
+    <div class="pipes"></div>
+    <div class="cap">Crea un pedido y consulta <b>inmediatamente</b>: ¿aparece? Para verlo paso a paso, pulsa <b>⏸ Pausar</b>, crea el pedido y avanza con <b>Paso ▶</b>.</div></div>
   <div class="grid2 blk"><div class="tbl"><table><tr><th>✔ Ventajas</th><th>✘ Inconvenientes</th></tr>
     <tr><td>Cada modelo se optimiza para su función</td><td>Dos esquemas que mantener</td></tr>
     <tr><td>Escalan por separado (lecturas ≠ escrituras)</td><td>Retraso eventual (1–5 s)</td></tr>
@@ -154,19 +219,53 @@ T6.stations.push({
     <div class="analog">Como un extracto bancario: no te dicen «tu saldo es 1000 €», sino «+1000, −200, +500, −300». El saldo (1000 €) se deriva de la historia.</div></div>
   <div class="case"><b>Slack:</b> escribe los mensajes en MySQL (integridad) y los lee de MongoDB/Elasticsearch (búsqueda); un Data Gateway enruta. · <b>Spotify:</b> las valoraciones van a MySQL y se propagan con CDC a MongoDB; el historial de escucha se guarda con <b>event sourcing</b> (play, skip, like), que alimenta Discover Weekly.</div>`,
   mount(root) {
-    const sim = $('[data-sim=cqrs]', root); let w = 0, r = 0, timers = [];
+    const sim = $('[data-sim=cqrs]', root); let w = 0, r = 0, n = 0, gen = 0, paused = false, waiters = [], orders = [];
     const hl = ids => $$('[data-b]', sim).forEach(b => b.classList.toggle('on', ids.includes(b.dataset.b)));
-    const upd = () => { $('.wc', sim).textContent = w; $('.rc', sim).textContent = r; };
     const B = k => $(`.fbox[data-b=${k}]`, sim);
     const bump = el => el.animate([{ transform: 'scale(1.5)', color: 'var(--acc)' }, { transform: 'none' }], { duration: 400 });
-    sim.addEventListener('click', async e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-      if (a === 'cmd') { hl(['c', 'a1', 'w']); $('.cap', sim).innerHTML = 'INSERT en MySQL dentro de una transacción ACID (pedidos + pedido_items + usuarios)…';
-        await travel(B('c'), B('w'), { label: 'INSERT', color: 'var(--blue)' }); w++; upd(); bump($('.wc', sim)); sfx('ok');
-        $('.cap', sim).innerHTML = 'Escrito en MySQL. Ahora el cambio viaja por CDC/Kafka… (prueba la query <b>ya</b>)';
-        await wait(500); hl(['w', 'a2', 'k']); await travel(B('w'), B('k'), { label: 'evento', ms: 900 });
-        hl(['k', 'a3', 'r']); await travel(B('k'), B('r'), { label: 'evento', ms: 900 }); r++; upd(); bump($('.rc', sim)); sfx('pop');
-        $('.cap', sim).innerHTML = '✓ El modelo de lectura (MongoDB, documento embebido <code>{pedido, usuario, items[], total}</code>) ya tiene el pedido: ha <b>convergido</b>.'; }
-      else { hl(['q', 'a4', 'r']); travel(B('q'), B('r'), { label: 'find', color: 'var(--s2)', arc: -28 }).then(() => travel(B('r'), B('q'), { label: String(r), color: r < w ? 'var(--warn)' : 'var(--ok)', arc: -28, sound: r < w ? 'bad' : 'ok' })); $('.cap', sim).innerHTML = r < w ? `😕 La query lee de MongoDB, que aún tiene <b>${r}</b> pedido(s) frente a los <b>${w}</b> del modelo de escritura. Es el <b>retraso eventual</b> de CQRS (1–5 s). Espera un momento y repite.` : '✓ Un solo <code>findOne</code> sobre el documento desnormalizado: 1–5 ms, sin JOINs, con búsqueda full-text y paginación.'; } });
+    const cap = h => { $('.cap', sim).innerHTML = h; };
+    const packets = () => document.getAnimations().filter(x => x.effect?.target?.classList?.contains('packet'));
+    const ST = ['MySQL', 'Kafka', 'MongoDB'];
+    const drawQ = () => {
+      $('.wc', sim).textContent = w; $('.rc', sim).textContent = r;
+      const pb = $('[data-a=pause]', sim); pb.innerHTML = paused ? '▶ Seguir' : '⏸ Pausar'; pb.classList.toggle('pri', paused); $('[data-a=step]', sim).disabled = !paused;
+      $('.pipes', sim).innerHTML = orders.length ? orders.slice(-4).map(o => `<div class="pipe"><b>Pedido ${o.id}</b>${ST.map((s, i) => `<span class="pst ${o.st > i ? 'ok' : o.st === i ? 'cur' : ''}">${o.st > i ? '✓' : o.st === i ? (o.wait ? '⏸' : '…') : '·'} ${s}</span>`).join('<span class="tiny">→</span>')}</div>`).join('') : '<span class="tiny">Aún no hay pedidos.</span>';
+    };
+    /* between stages: a short delay when playing; when paused, wait for «Paso ▶» or «Seguir» */
+    const gate = async (o, ms, g) => {
+      if (!paused && ms) await wait(ms); if (g !== gen) throw 0;
+      if (paused) { o.wait = true; drawQ(); await new Promise(res => waiters.push(res)); o.wait = false; drawQ(); }
+      if (g !== gen) throw 0;
+    };
+    const run = async () => {
+      const g = gen, o = { id: ++n, st: 0 }; orders.push(o); drawQ();
+      try {
+        await gate(o, 0, g);
+        hl(['c', 'a1', 'w']); cap(`<b>Pedido ${o.id} · paso 1/3.</b> INSERT en MySQL dentro de una transacción ACID (pedidos + pedido_items + usuarios).`);
+        await travel(B('c'), B('w'), { label: 'INSERT', color: 'var(--blue)' }); if (g !== gen) return;
+        w++; o.st = 1; drawQ(); bump($('.wc', sim)); sfx('ok');
+        cap(`<b>Pedido ${o.id} · escrito en MySQL.</b> El modelo de lectura todavía no lo tiene: prueba la query <b>ahora</b>.`);
+        await gate(o, 1200, g);
+        hl(['w', 'a2', 'k']); cap(`<b>Pedido ${o.id} · paso 2/3.</b> CDC (Debezium) lee el cambio en el binlog de MySQL y lo publica como evento en Kafka.`);
+        await travel(B('w'), B('k'), { label: 'evento', ms: 900 }); if (g !== gen) return;
+        o.st = 2; drawQ();
+        await gate(o, 400, g);
+        hl(['k', 'a3', 'r']); cap(`<b>Pedido ${o.id} · paso 3/3.</b> Un consumidor lee el evento de Kafka y actualiza el documento desnormalizado en MongoDB.`);
+        await travel(B('k'), B('r'), { label: 'evento', ms: 900 }); if (g !== gen) return;
+        r++; o.st = 3; drawQ(); bump($('.rc', sim)); sfx('pop');
+        cap(`✓ <b>Pedido ${o.id}:</b> el modelo de lectura (MongoDB, documento embebido <code>{pedido, usuario, items[], total}</code>) ya lo tiene: ha <b>convergido</b>.`);
+      } catch (e) { /* «Reiniciar» cancelled this order */ }
+    };
+    sim.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+      if (a === 'cmd') return run();
+      if (a === 'pause') { paused = !paused; packets().forEach(x => paused ? x.pause() : x.play()); if (!paused) waiters.splice(0).forEach(f => f()); drawQ();
+        return cap(paused ? '<b>En pausa.</b> Pulsa <b>Paso ▶</b> para avanzar una etapa. Mientras tanto puedes lanzar la query para ver qué devuelve.' : 'Animación en marcha.'); }
+      if (a === 'step') { const p = packets().filter(x => x.playState === 'paused'); if (p.length) return p.forEach(x => x.play());
+        const f = waiters.shift(); return f ? f() : cap('No hay ninguna etapa pendiente: crea un pedido con <b>✍ Command</b>.'); }
+      if (a === 'reset') { gen++; packets().forEach(x => x.cancel()); $$('.packet').forEach(d => d.remove()); waiters.splice(0).forEach(f => f());
+        w = r = n = 0; orders = []; hl([]); drawQ(); return cap('Contadores a cero. Crea un pedido y consulta <b>inmediatamente</b>: ¿aparece?'); }
+      hl(['q', 'a4', 'r']); travel(B('q'), B('r'), { label: 'find', color: 'var(--s2)', arc: -28 }).then(() => travel(B('r'), B('q'), { label: String(r), color: r < w ? 'var(--warn)' : 'var(--ok)', arc: -28, sound: r < w ? 'bad' : 'ok' })).catch(() => {}); cap(r < w ? `😕 La query lee de MongoDB, que aún tiene <b>${r}</b> pedido(s) frente a los <b>${w}</b> del modelo de escritura. Es el <b>retraso eventual</b> de CQRS (1–5 s). Espera un momento y repite.` : '✓ Un solo <code>findOne</code> sobre el documento desnormalizado: 1–5 ms, sin JOINs, con búsqueda full-text y paginación.'); });
+    drawQ();
 
     const es = $('[data-sim=es]', root);
     const S = ['(vacío: aún no hay eventos)', 'ORD-42\n  cliente: C-7\n  items:   []\n  estado:  CREADO', 'ORD-42\n  cliente: C-7\n  items:   2 × P-101 (25 €) = 50 €\n  estado:  CREADO', 'ORD-42\n  cliente: C-7\n  items:   2 × P-101 = 50 €\n  pago:    50 € tarjeta ✓\n  estado:  PAGADO', 'ORD-42\n  cliente: C-7\n  items:   2 × P-101 = 50 €\n  pago:    50 € tarjeta ✓\n  envío:   GLS · GLS-998877\n  estado:  ENVIADO'];
@@ -259,7 +358,7 @@ cs.on(<span class="s">'change'</span>, (change) =&gt; {
 /* ---------------- 3.5 2PC ---------------- */
 T6.stations.push({
   id: 'tpc', s: 3, title: 'Two-Phase Commit (2PC)', nodes: ['2PC'], src: 'T6.3.5 · chuleta §5',
-  one: 'Para que varias bases de datos hagan commit o rollback juntas: primero el coordinador pregunta «¿podéis?» (prepare) y después ordena «commit» o «rollback». Si el coordinador cae entre fases, todos quedan bloqueados.',
+  one: 'Para que <mark class="key">varias bases de datos hagan commit o rollback <b>juntas</b></mark>: primero el coordinador pregunta «¿podéis?» (prepare) y después ordena «commit» o «rollback». Si el coordinador cae entre fases, todos quedan bloqueados.',
   oneSub: 'Phase 1 = vote; phase 2 = decide. Blocking protocol → in practice prefer eventual consistency + compensation (Saga), or CQRS/CDC events.',
   body: () => `<div class="sim" data-sim="tpc"><div class="sim-ctrl">${segHTML('c', [['ok', 'Todos dicen SÍ'], ['no', 'Uno dice NO'], ['crash', 'El coordinador cae']], 'ok')}</div><div class="seq"></div><div class="cap"></div><div class="bar"></div></div>
   <div class="grid2 blk">
@@ -277,7 +376,10 @@ T6.stations.push({
       crash: { m: [...P, { f: 1, t: 0, l: 'SÍ (listo) 🔒', s: 1 }, { f: 2, t: 0, l: 'SÍ (listo) 🔒', s: 1 }, { f: 0, l: '💥 cae antes de la fase 2', s: 2, c: 'bad' }, { f: 1, l: '🔒 ¿commit o rollback? …esperando', s: 3, c: 'bad' }, { f: 2, l: '🔒 …esperando indefinidamente', s: 3, c: 'bad' }], st: [['fase 1', '', ''], ['', 'preparado 🔒', 'preparado 🔒'], ['💀', 'preparado 🔒', 'preparado 🔒'], ['💀', 'BLOQUEADO', 'BLOQUEADO']],
         c: ['<b>Fase 1:</b> el coordinador pregunta.', 'Ambos dicen SÍ y bloquean sus recursos.', '💥 El coordinador cae <b>entre la fase 1 y la 2</b>.', 'Los participantes no saben si hacer commit o rollback, así que se quedan <b>bloqueados indefinidamente</b> con sus locks. Por eso en la práctica se prefiere consistencia eventual + compensación (Saga).'] }
     };
-    let k = 'ok', stp; const draw = i => { $('.seq', sim).innerHTML = seqSVG(L, D[k].m, i, D[k].st); $('.cap', sim).innerHTML = `<b>Paso ${i + 1}.</b> ${D[k].c[i]}`; };
+    /* official logos (Simple Icons, CC0) in a badge left of each DB lane; lane x as in seqSVG (W 660, x0 70) */
+    const LOGO = [[1, 'img/mysql.svg', '#4479A1'], [2, 'img/postgresql.svg', '#4169E1']];
+    const logos = svg => svg.replace('</svg>', LOGO.map(([i, src, c]) => { const x = 70 + i * 260 - 76; return `<circle cx="${x}" cy="19" r="15" fill="#fff" stroke="${c}" stroke-width="2"/><image href="${src}" x="${x - 10}" y="9" width="20" height="20"/>`; }).join('') + '</svg>');
+    let k = 'ok', stp; const draw = i => { $('.seq', sim).innerHTML = logos(seqSVG(L, D[k].m, i, D[k].st)); $('.cap', sim).innerHTML = `<b>Paso ${i + 1}.</b> ${D[k].c[i]}`; };
     const init = () => { stp && stp.stop(); stp = stepper($('.bar', sim), D[k].c.length, draw); };
     onSeg(sim, 'c', v => { k = v; init(); }); init();
   },

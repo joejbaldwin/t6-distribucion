@@ -233,6 +233,15 @@ svg .acc { fill: var(--acc); } svg .accs { stroke: var(--acc); }
 .vc-lanes { display: grid; gap: 8px; }
 .vc-lane { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 6px; border-radius: 10px; background: var(--panel2); }
 .vc-lane > b { flex: none; width: 70px; }
+.cart-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.cart-card { display: grid; gap: 6px; align-content: start; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--line2); background: var(--panel2); }
+.cart-card.win { border-color: var(--ok); background: var(--okl); }
+.cart-row { display: grid; gap: 2px; font-size: 13.5px; padding: 6px 8px; border-radius: 8px; background: var(--panel); opacity: .65; }
+.cart-row.last { opacity: 1; border: 1px solid var(--line2); font-weight: 600; }
+.cart-k { display: inline-block; min-width: 10.5em; font-size: 12px; font-weight: 600; color: var(--ink2); }
+.cap .verdict { margin-top: 0; } .cap p { margin: 6px 0 0; }
+table.cart-out { margin-top: 8px; } .cart-out th, .cart-out td { border: 1px solid var(--line2); padding: 5px 8px; text-align: left; font-size: 13.5px; }
+.cart-out td.ok { background: var(--okl); } .cart-out td.bad { background: var(--badl); }
 .evstore { font-family: var(--mono); font-size: 12.5px; }
 .evstore tr.off td { opacity: .3; }
 .evstore tr.cur td { background: var(--accl); }
@@ -520,3 +529,15 @@ table.mini td.pend { background: var(--warnl); font-weight: 700; }
 .rbox.w .ic, .rbox.v2 .ic { color: var(--blue); } .rbox.both .ic { color: var(--ok); } .rbox.dead .ic { color: var(--bad); }
 .sim > svg.anim { margin: 4px auto 0; }
 .terms { display: grid; gap: 10px; align-content: start; }
+
+/* CQRS sim: per-order progress (MySQL → Kafka → MongoDB) */
+.pipes { display: grid; gap: 5px; margin-top: 10px; font-size: 13px; }
+.pipe { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pipe b { min-width: 74px; }
+.pst { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line2); color: var(--ink3); }
+.pst.cur { border-color: var(--warn); color: var(--warn); background: var(--warnl); }
+.pst.ok { border-color: var(--ok); color: var(--ok); background: var(--okl); }
+
+/* key phrase inside a station's intro sentence (e.g. 2PC: «… juntas») */
+.one mark.key { background: color-mix(in srgb, var(--warn) 24%, transparent); color: inherit; padding: 1px 5px; border-radius: 5px; }
+.one mark.key b { color: var(--warn); font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }

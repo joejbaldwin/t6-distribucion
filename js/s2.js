@@ -322,14 +322,14 @@ T6.stations.push({
   body: () => `<div class="sim" data-sim="vc">
     <div class="sim-ctrl"><span class="lbl">Evento local:</span><button class="btn sm" data-a="l" data-n="0">A</button><button class="btn sm" data-a="l" data-n="1">B</button><button class="btn sm" data-a="l" data-n="2">C</button>
       <span class="lbl">Enviar:</span><button class="btn sm" data-a="s" data-f="0" data-t="1">A → B</button><button class="btn sm" data-a="s" data-f="1" data-t="2">B → C</button><button class="btn sm" data-a="s" data-f="2" data-t="0">C → A</button><button class="btn sm" data-a="s" data-f="0" data-t="2">A → C</button>
-      <button class="btn sm" data-a="cart">Escenario carrito Dynamo</button><button class="btn sm" data-a="reset">⟲</button></div>
+      <span class="lbl">Carrito Dynamo:</span><button class="btn sm" data-a="cart" data-r="1">1 · Ediciones concurrentes</button><button class="btn sm" data-a="cart" data-r="2">2 · B ve antes la edición de A</button><button class="btn sm" data-a="reset">⟲</button></div>
     <div class="vc-lanes"></div>
     <div class="cap">Crea eventos y luego <b>haz clic en dos eventos</b> para compararlos.</div></div>
   <div class="grid3 blk">
     <div class="kc"><h5>Evento local</h5><p>El nodo incrementa <b>su propio</b> contador.</p>${Anim2.vcLocal()}</div>
     <div class="kc"><h5>Recibir un mensaje</h5><p>Se queda con el <b>máximo</b> componente a componente y luego incrementa el suyo.</p>${Anim2.vcRecv()}</div>
     <div class="kc"><h5>Comparar</h5><p>V1 ≤ V2 en todos los componentes → V1 <b>causó</b> V2. Si no, son <b>concurrentes</b> → conflicto (LWW o fusión por la app).</p>${Anim2.vcCompare()}</div></div>
-  <div class="case"><b>Carrito de Amazon (Dynamo):</b> un usuario añade «zapatos» en el nodo A y otro añade «calcetines» en el nodo B durante una partición. Al resolverse, <code>{A:2}</code> vs <code>{B:2}</code> son incomparables → conflicto detectado → la app <b>fusiona</b> los carritos (zapatos + calcetines). Sin vector clocks, una escritura se perdería en silencio.</div>
+  <div class="case"><b>Carrito de Amazon (Dynamo):</b> los dos nodos parten del mismo carrito vacío. Durante una partición, un usuario añade «zapatos» en el nodo A (<code>A: 1, B: 0</code>) y otro añade «calcetines» en el nodo B (<code>A: 0, B: 1</code>). Al resolverse, <b>a cada copia le falta una edición</b> → conflicto detectado → la app <b>fusiona</b> los carritos (zapatos + calcetines). Sin vector clocks, una de las dos escrituras se perdería en silencio.</div>
   <pre><span class="c"># Escritura concurrente en Dynamo (diapositiva)</span>
 Nodo A: precio = 10 → VC {A:1}      Nodo B: precio = 15 → VC {B:1}
 <span class="c">--- partición ---</span>
@@ -347,6 +347,20 @@ Nodo A: precio = 20 → VC {A:2}      Nodo B: precio = 25 → VC {B:2}
       $('.vc-lanes', sim).innerHTML = NM.map((n, i) => `<div class="vc-lane"><b>Nodo ${n}</b>${ev[i].map(e => `<button class="vc-ev ${sel.includes(e.id) ? 'sel' : ''} ${fresh.includes(e.id) ? 'new' : ''}" data-id="${e.id}" title="${e.label}">${vs(e.v)}<br><span class="tiny">${e.label}</span></button>`).join('<span class="tiny">→</span>') || '<span class="tiny">sin eventos</span>'}</div>`).join('');
       if (msg) $('.cap', sim).innerHTML = msg; fresh = [];
     };
+    /* cart scenarios: [step, cart, [A, B] version counters] per copy */
+    const CA = [['Inicio', '(vacío)', [0, 0]], ['Añade zapatos', 'Zapatos', [1, 0]]];
+    const CART = { 1: [CA, [['Inicio', '(vacío)', [0, 0]], ['Añade calcetines', 'Calcetines', [0, 1]]]],
+      2: [CA, [['Inicio', '(vacío)', [0, 0]], ['Recibe la edición de A', 'Zapatos', [1, 0]], ['Añade calcetines', 'Zapatos + calcetines', [1, 1]]]] };
+    const cart = r => {
+      const card = (n, rows, win) => `<div class="cart-card ${win ? 'win' : ''}"><b>Copia del nodo ${n}</b>${rows.map(([w, it, v], i) => `<div class="cart-row ${i === rows.length - 1 ? 'last' : ''}"><span class="tiny">${w}</span><span><span class="cart-k">Carrito</span>${it}</span><span><span class="cart-k">Contadores de versión</span><code>A: ${v[0]}, B: ${v[1]}</code></span></div>`).join('')}</div>`;
+      $('.vc-lanes', sim).innerHTML = `<div class="cart-pair">${card('A', CART[r][0])}${card('B', CART[r][1], r === 2)}</div>`;
+      $('.cap', sim).innerHTML = r === 1
+        ? `<div class="verdict bad">A cada copia le falta una edición.</div><p class="tiny"><code>A: 1, B: 0</code> frente a <code>A: 0, B: 1</code>: ningún vector es ≤ el otro → concurrentes → conflicto. Lo que ocurre según cómo se resuelva:</p>
+          <table class="cart-out"><tr><th>Quedarse con la copia de A</th><th>Quedarse con la copia de B</th><th>Fusionar las adiciones</th></tr><tr><td class="bad">Zapatos. Se pierden los calcetines.</td><td class="bad">Calcetines. Se pierden los zapatos.</td><td class="ok">Zapatos y calcetines.</td></tr></table>
+          <p class="tiny">Quedarse con una sola copia es lo que hace LWW. Dynamo deja que la app fusione. Prueba ahora el escenario 2.</p>`
+        : `<div class="verdict ok">La copia de B ya incluye las dos ediciones, así que puede sustituir a la de A sin riesgo.</div><p class="tiny"><code>A: 1, B: 0</code> ≤ <code>A: 1, B: 1</code> en todos los contadores → la edición de A ocurrió antes que la de B → sin conflicto, no se pierde nada.</p>`;
+      sfx(r === 1 ? 'bad' : 'ok');
+    };
     sim.addEventListener('click', e => {
       const evb = e.target.closest('.vc-ev');
       if (evb) { const id = evb.dataset.id; sel = sel.includes(id) ? sel.filter(x => x !== id) : [...sel.slice(-1), id];
@@ -363,8 +377,7 @@ Nodo A: precio = 20 → VC {A:2}      Nodo B: precio = 25 → VC {B:2}
         draw('Mensaje: el emisor incrementa su contador; el receptor toma el <b>máximo</b> componente a componente y luego incrementa el suyo.');
         const re = $(`[data-id="${rid}"]`, sim); re.classList.add('late');
         travel($(`[data-id="${f}:${ev[f].length - 1}"]`, sim), re, { label: 'VC', ms: 600, delay: 150 }).then(() => sfx('pop')); return; }
-      if (a === 'cart') { setTimeout(() => sfx('bad'), 200); ev = [[], [], []]; clk = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; local(0, 'precio=10'); local(1, 'precio=15'); local(0, '+zapatos'); local(1, '+calcetines');
-        sel = ['0:1', '1:1']; draw('Partición: A escribe <code>{A:2}</code> y B escribe <code>{B:2}</code>. Ninguno ≤ el otro → <b>conflicto detectado</b>. Dynamo puede usar LWW (se pierde una escritura) o dejar que la app fusione: zapatos + calcetines.'); }
+      if (a === 'cart') { ev = [[], [], []]; clk = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; return cart(+b.dataset.r); }
     });
     reset();
     Anim.mount(root);
@@ -384,10 +397,72 @@ Nodo A: precio = 20 → VC {A:2}      Nodo B: precio = 25 → VC {B:2}
   ]
 });
 
+/* Concurrency sim: same look as seqSVG, plus lock bars on a lane (d.locks), a big value under one lane (d.big)
+   and a mini web page per lane (d.pages). Messages must be ordered by step. */
+function racePage(cx, y, p, B, changed) {
+  const w = 128, h = 98, x = cx - w / 2, col = { edit: 'var(--blue)', ok: 'var(--ok)', stale: 'var(--bad)' }[p.f] || 'var(--line2)';
+  const btn = (bx, bw, label, fill, ink, extra = '') => `<rect x="${bx}" y="${y + 55}" width="${bw}" height="18" rx="5" fill="${fill}" ${extra}/><text x="${bx + bw / 2}" y="${y + 67.5}" text-anchor="middle" font-size="10" font-weight="700" style="fill:${ink}">${label}</text>`;
+  let s = `<g ${changed ? 'opacity=".15"' : ''}>${changed ? '<animate attributeName="opacity" from=".15" to="1" begin=".35s" dur=".5s" fill="freeze"/>' : ''}
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--panel)" stroke="${col}" stroke-width="${p.f ? 2.5 : 1.5}"/>
+    <path d="M${x + 1},${y + 15}h${w - 2}" stroke="var(--line)"/>${[0, 1, 2].map(i => `<circle cx="${x + 9 + i * 8}" cy="${y + 8}" r="2.4" fill="var(--line2)"/>`).join('')}
+    <text x="${x + w - 8}" y="${y + 11.5}" text-anchor="end" font-size="10" font-weight="800" style="fill:${p.f ? col : 'var(--ink2)'}">v${p.v}</text>
+    <rect x="${x + 10}" y="${y + 23}" width="74" height="7" rx="3" fill="var(--line2)"/><rect x="${x + 10}" y="${y + 35}" width="100" height="4" rx="2" fill="var(--line)"/><rect x="${x + 10}" y="${y + 43}" width="86" height="4" rx="2" fill="var(--line)"/>`;
+  s += btn(x + 10, 50, B[0], 'var(--acc)', 'var(--bg)');
+  s += p.c === 'g' ? btn(x + 66, 54, B[1], 'var(--ok)', 'var(--bg)') : p.c ? btn(x + 66, 54, B[1], 'var(--panel2)', 'var(--ink)', 'stroke="var(--line2)"')
+    : `<rect x="${x + 66}" y="${y + 55}" width="54" height="18" rx="5" fill="none" stroke="var(--line2)" stroke-dasharray="3 3"/>`;
+  if (p.n) s += `<text x="${cx}" y="${y + 89}" text-anchor="middle" font-size="10.5" font-weight="700" style="fill:${p.f ? col : 'var(--ink2)'}">${p.n}</text>`;
+  if (changed && p.f === 'stale') s += svgPulse(cx, y + h / 2, 'var(--bad)', 50, .4);
+  return s + '</g>';
+}
+function raceSVG(lanes, d, step) {
+  const W = 660, x0 = 100, gap = (W - 2 * x0) / (lanes.length - 1), X = i => x0 + i * gap;
+  const pg = d.pages && d.pages[Math.min(step, d.pages.length - 1)], prev = d.pages && step > 0 ? d.pages[step - 1] : null;
+  const top = pg ? 188 : 96, Y = k => top + k * 36, H = top + Math.max(5, d.m.length) * 36;
+  const vis = d.m.filter(m => m.s <= step), last = vis.length - 1;
+  const st = d.st ? d.st[Math.min(step, d.st.length - 1)] : null;
+  const C = c => c === 'bad' ? ['var(--bad)', 'var(--badl)'] : c === 'warn' ? ['var(--warn)', 'var(--warnl)'] : c === 'ok' ? ['var(--ok)', 'var(--okl)'] : null;
+  const locks = (d.locks || []).filter(b => d.m[b.a].s <= step).map(b => ({ ...b, open: d.m[b.b].s > step }));
+  let s = `<svg viewBox="0 0 ${W} ${H}">`;
+  lanes.forEach((l, i) => {
+    const lk = locks.find(b => b.lane === i && b.open), lc = lk && C(lk.c || 'bad');
+    s += `<line x1="${X(i)}" y1="32" x2="${X(i)}" y2="${H - 6}" stroke="var(--line2)" stroke-dasharray="4 4"/>
+      <rect x="${X(i) - 74}" y="6" width="148" height="26" rx="8" ${lc ? `fill="${lc[1]}" stroke="${lc[0]}" stroke-width="2.5"` : 'class="nd"'}/><text x="${X(i)}" y="24" text-anchor="middle" font-size="13" font-weight="700">${l}</text>`;
+    if (st && st[i]) s += i === d.big ? `<text x="${X(i)}" y="56" text-anchor="middle" font-size="18" font-weight="800">${st[i]}</text>`
+      : `<text x="${X(i)}" y="52" text-anchor="middle" font-size="12" class="t2">${st[i]}</text>`;
+    if (pg && pg[i]) s += racePage(X(i), 70, pg[i], d.btn, !!prev && JSON.stringify(prev[i]) !== JSON.stringify(pg[i]));
+  });
+  locks.forEach(b => {
+    const col = C(b.c || 'bad')[0], y1 = Y(b.a) - 10, y2 = b.open ? Y(last) + 20 : Y(b.b) + 4, x = X(b.lane), now = d.m[b.a].s === step;
+    s += `<g ${now ? 'opacity="0"' : ''}>${now ? '<animate attributeName="opacity" from="0" to="1" begin=".45s" dur=".4s" fill="freeze"/>' : ''}
+      <line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${col}" stroke-width="9" stroke-linecap="round" opacity=".85"/>
+      ${y2 - y1 > b.l.length * 6 + 6 ? `<text transform="translate(${x + 17},${(y1 + y2) / 2}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="800" style="fill:${col}">${b.l}</text>` : ''}</g>`;
+  });
+  let j = 0; const DUR = .55;
+  vis.forEach((m, k) => {
+    const y = Y(k), cur = m.s === step, cc = C(m.c), col = cc ? cc[0] : cur ? 'var(--acc)' : 'var(--ink3)';
+    const dl = cur ? (j++) * .22 : 0, op = cur ? 'opacity="0"' : '';
+    const fa = t0 => cur ? `<animate attributeName="opacity" from="0" to="1" begin="${t0}s" dur=".25s" fill="freeze"/>` : '';
+    if (m.t == null) {
+      const w = Math.max(150, m.l.length * 6.6 + 26), bx = Math.min(Math.max(X(m.f) - w / 2, 4), W - 4 - w);
+      s += `<g ${op}>${fa(dl)}<rect x="${bx}" y="${y - 14}" width="${w}" height="24" rx="7" fill="${cc ? cc[1] : 'var(--panel2)'}" stroke="${col}"/><text x="${bx + w / 2}" y="${y + 3}" text-anchor="middle" font-size="12" ${cur ? 'font-weight="700"' : ''}>${m.l}</text></g>`;
+      if (cur && m.c === 'bad') s += svgPulse(X(m.f), y, 'var(--bad)', 14, dl);
+    } else {
+      const a = X(m.f), b = X(m.t), dir = b > a ? 1 : -1, len = Math.abs(b - a);
+      s += `<line x1="${a}" y1="${y}" x2="${b - dir * 8}" y2="${y}" stroke="${col}" stroke-width="${cur ? 2.5 : 1.6}" ${cur ? `stroke-dasharray="${len}" stroke-dashoffset="${len}"><animate attributeName="stroke-dashoffset" from="${len}" to="0" begin="${dl}s" dur="${DUR}s" fill="freeze"/></line>` : '/>'}`;
+      s += `<path d="M${b},${y} L${b - dir * 10},${y - 5} L${b - dir * 10},${y + 5}z" fill="${col}" ${op}>${fa(dl + DUR * .8)}</path>`;
+      s += `<text x="${(a + b) / 2}" y="${y - 6}" text-anchor="middle" font-size="12" ${cur ? 'font-weight="700"' : 'class="t2"'} ${op}>${fa(dl + DUR * .4)}${m.l}</text>`;
+      if (cur) s += svgPacket(a, y, b - dir * 6, y, col, dl, DUR, 6);
+    }
+  });
+  const now = d.m.filter(m => m.s === step);
+  if (now.length) sfx(now.some(m => m.c === 'bad') ? 'bad' : now.some(m => m.c === 'warn') ? 'lock' : now.some(m => m.c === 'ok') ? 'ok' : 'send');
+  return s + '</svg>';
+}
+
 /* ---------------- 2.6 Concurrencia + Idempotencia ---------------- */
 T6.stations.push({
   id: 'concurrencia', s: 2, title: 'Control de concurrencia e idempotencia', nodes: ['Concurrencia', 'Idempotencia'], src: 'T6.2.5 · chuleta §5',
-  one: 'Dos usuarios quieren el último artículo a la vez. Puedes bloquear antes (pesimista), detectar el conflicto al escribir (optimista), hacerlo en una sola sentencia atómica (mixta) o reservar con caducidad (soft hold).',
+  one: 'Dos usuarios escriben el mismo dato a la vez. Puedes bloquear antes (pesimista: dos Bizums a la misma tienda), detectar el conflicto al escribir (optimista: dos editores de la misma página), hacerlo en una sola sentencia atómica (mixta) o reservar con caducidad (soft hold).',
   oneSub: 'Pessimistic = lock first. Optimistic = check version on write, retry on 409. Mixed = one atomic conditional UPDATE. Soft hold = Redis SETNX + TTL.',
   body: () => `<div class="sim" data-sim="race"><div class="sim-ctrl">${segHTML('str', [['pes', 'Pesimista'], ['opt', 'Optimista'], ['mix', 'Mixta'], ['soft', 'Soft hold']], 'pes')}</div>
     <div class="seq"></div><div class="bar"></div><div class="grid2" style="align-items:start"><pre class="code"></pre><div class="cap"></div></div></div>
@@ -411,24 +486,48 @@ T6.stations.push({
   mount(root) {
     const sim = $('[data-sim=race]', root); const L = ['Ana', 'BD / Redis', 'Luis'];
     const D = {
-      pes: { code: `BEGIN;\nSELECT stock FROM productos\n  WHERE id = 100 FOR UPDATE;  -- bloquea la fila\nUPDATE productos SET stock = stock - 1\n  WHERE id = 100;\nCOMMIT;`,
-        m: [{ f: 0, t: 1, l: 'SELECT … FOR UPDATE (bloquea)', s: 0 }, { f: 2, t: 1, l: 'SELECT … FOR UPDATE', s: 1 }, { f: 1, t: 2, l: 'espera (fila bloqueada)', s: 1, c: 'bad' }, { f: 0, t: 1, l: 'UPDATE stock=0 · COMMIT (libera)', s: 2, c: 'ok' }, { f: 1, t: 2, l: 'lock concedido · stock = 0 → sin stock', s: 3 }],
-        st: [['lock', 'stock 1', ''], ['lock', 'stock 1', 'espera'], ['✓ comprado', 'stock 0', 'espera'], ['✓', 'stock 0', '✗ agotado']],
-        c: ['Ana lee el stock <b>bloqueando la fila</b> hasta su COMMIT.', 'Luis intenta lo mismo y <b>espera</b> (no falla, espera). Throughput bajo.', 'Ana compra y hace COMMIT, que libera el lock.', 'Luis obtiene el lock y ve stock 0. Nunca hay doble venta (doble gasto en Bizum). Riesgo: <b>deadlocks</b>.'] },
-      opt: { code: `SELECT id, stock, version FROM entradas\n  WHERE evento_id = 1;     -- sin bloqueo\nUPDATE entradas\n  SET stock = stock - 1, version = version + 1\n  WHERE evento_id = 1 AND version = @version;\n-- affected_rows = 0 → 409 Conflict → reintentar`,
-        m: [{ f: 0, t: 1, l: 'SELECT → v=7', s: 0 }, { f: 2, t: 1, l: 'SELECT → v=7', s: 0 }, { f: 0, t: 1, l: 'UPDATE … WHERE version=7', s: 1 }, { f: 1, t: 0, l: '1 fila ✓ (v=8)', s: 1, c: 'ok' }, { f: 2, t: 1, l: 'UPDATE … WHERE version=7', s: 2 }, { f: 1, t: 2, l: '0 filas → 409 Conflict', s: 2, c: 'bad' }, { f: 2, l: 'reintenta con backoff', s: 3 }],
-        st: [['v=7', 'v=7', 'v=7'], ['✓', 'v=8', 'v=7'], ['✓', 'v=8', '✗ 409'], ['✓', 'v=8', '↻ otra entrada']],
-        c: ['Los dos leen <b>sin bloquear</b>: versión 7.', 'Ana escribe con la condición <code>version = 7</code> → 1 fila afectada y la versión pasa a 8.', 'Luis escribe con <code>version = 7</code>, pero ya es 8 → <b>0 filas → 409 Conflict</b>.', 'Luis reintenta (con backoff exponencial). Sale barato si los conflictos son raros (Ticketmaster).'] },
+      pes: { L: ['Ana', 'BD: cuenta tienda', 'Luis'], big: 1,
+        code: `-- Ana paga 30 € (Luis, igual con 20 €)\nBEGIN;\nSELECT saldo FROM cuentas\n  WHERE id = 'tienda'\n  FOR UPDATE;        -- 🔒 bloquea la fila\nUPDATE cuentas SET saldo = saldo + 30\n  WHERE id = 'tienda';\nCOMMIT;              -- 🔓 libera el lock`,
+        m: [{ f: 0, t: 1, l: 'SELECT saldo … FOR UPDATE', s: 0 }, { f: 1, t: 0, l: '200 € · fila bloqueada 🔒', s: 0, c: 'bad' },
+          { f: 2, t: 1, l: 'SELECT saldo … FOR UPDATE', s: 1 }, { f: 2, l: '⏳ espera: fila bloqueada', s: 1, c: 'warn' },
+          { f: 0, t: 1, l: 'UPDATE saldo = 200 + 30', s: 2 }, { f: 0, t: 1, l: 'COMMIT → libera 🔓', s: 3, c: 'ok' },
+          { f: 1, t: 2, l: 'lock concedido → 230 € 🔒', s: 4, c: 'bad' }, { f: 2, t: 1, l: 'UPDATE saldo = 230 + 20', s: 5 }, { f: 2, t: 1, l: 'COMMIT → libera 🔓', s: 6, c: 'ok' }],
+        locks: [{ lane: 1, a: 1, b: 5, l: 'lock de Ana' }, { lane: 2, a: 3, b: 6, c: 'warn', l: 'Luis espera' }, { lane: 1, a: 6, b: 8, l: 'lock de Luis' }],
+        st: [['paga 30 €', '200 €', ''], ['paga 30 €', '200 €', 'paga 20 €'], ['paga 30 €', '230 € (sin COMMIT)', 'esperando'], ['✓ pagado', '230 €', 'esperando'], ['✓', '230 €', 'lee 230 €'], ['✓', '250 € (sin COMMIT)', 'paga 20 €'], ['✓', '250 € ✓', '✓ pagado']],
+        c: ['Ana paga 30 € a la tienda por Bizum. Lee el saldo con <code>FOR UPDATE</code>: <b>la fila queda bloqueada</b> (barra roja) hasta su COMMIT (<b>bloqueo exclusivo</b>). Bloquea <i>antes</i> de operar porque da por hecho que habrá conflicto: de ahí «pesimista».',
+          'Luis paga 20 € a la <b>misma</b> tienda a la vez. Su <code>SELECT … FOR UPDATE</code> choca con el lock: <b>no falla, espera</b> (barra ámbar). Esto es la <b>contención</b>: muchos clientes escribiendo en la misma fila.',
+          'Ana actualiza: 200 + 30 = 230 €. Hasta el COMMIT, nadie más ve ese 230 € (<b>aislamiento</b>, la I de ACID). Luis sigue esperando y su pago tarda más (<b>latencia</b> añadida).',
+          'COMMIT de Ana: el cambio queda confirmado de forma permanente (<b>durabilidad</b>, la D de ACID) y <b>el lock se libera</b> (fin de la barra roja).',
+          'Ahora Luis obtiene el lock y lee el saldo <b>actual</b>: 230 €, no los 200 € de antes: siempre opera sobre el último valor confirmado (<b>consistencia fuerte</b>).',
+          'Luis escribe 230 + 20 = 250 €. Todo el ciclo leer → calcular → escribir (<b>read-modify-write</b>) está protegido por el lock: nadie puede meterse en medio.',
+          'COMMIT de Luis: saldo final correcto, <b>250 €</b>. Sin el lock, los dos habrían leído 200 € y el último en escribir dejaría 220 €: el pago de Ana se perdería (<i>lost update</i>). El precio: Luis estuvo esperando todo el tiempo (<b>throughput bajo</b> y más <b>overhead</b> de coordinación) y, si se bloquean varias filas, hay riesgo de <b>deadlock</b>.'] },
+      opt: { L: ['Ana (editora)', 'CMS: página /inicio', 'Luis (editor)'], btn: ['Comprar', 'Contacto'],
+        code: `-- 1. Leer sin bloquear (v = 7)\nSELECT contenido, version FROM paginas\n  WHERE id = 'inicio';\n-- 2. Cada editor trabaja en su copia\n-- 3. Guardar si la versión sigue igual\nUPDATE paginas\n  SET contenido = @nuevo,\n      version = version + 1\n  WHERE id = 'inicio' AND version = 7;\n-- 1 fila  → guardado (v8)\n-- 0 filas → 409 → recargar y decidir`,
+        m: [{ f: 0, t: 1, l: 'GET página → v7', s: 0 }, { f: 2, t: 1, l: 'GET página → v7', s: 0 },
+          { f: 0, l: 'quita el botón «Contacto»', s: 1 }, { f: 2, l: 'pinta «Contacto» de verde', s: 1 },
+          { f: 0, t: 1, l: 'UPDATE … WHERE version = 7', s: 2 }, { f: 1, t: 0, l: '1 fila ✓ → v8', s: 2, c: 'ok' },
+          { f: 2, t: 1, l: 'UPDATE … WHERE version = 7', s: 3 }, { f: 1, t: 2, l: '0 filas → 409 Conflict', s: 3, c: 'bad' },
+          { f: 2, t: 1, l: 'GET página → v8', s: 4 }, { f: 2, l: 'el botón ya no existe → decide', s: 4 }],
+        pages: [[{ v: 7, c: 'n' }, { v: 7, c: 'n' }, { v: 7, c: 'n' }],
+          [{ v: 7, f: 'edit', n: 'sin guardar' }, { v: 7, c: 'n' }, { v: 7, c: 'g', f: 'edit', n: 'sin guardar' }],
+          [{ v: 8, f: 'ok', n: '✓ guardada' }, { v: 8, f: 'ok', n: 'nueva versión' }, { v: 7, c: 'g', f: 'edit', n: 'sin guardar' }],
+          [{ v: 8, f: 'ok', n: '✓ guardada' }, { v: 8, f: 'ok', n: 'nueva versión' }, { v: 7, c: 'g', f: 'stale', n: '✗ copia obsoleta' }],
+          [{ v: 8 }, { v: 8 }, { v: 8, n: 'recargada' }]],
+        c: ['Ana y Luis abren la misma página para editarla. Los dos leen la <b>versión 7</b>. Nadie bloquea nada (<b>sin overhead</b> de locks): pueden trabajar a la vez (<b>throughput alto</b>).',
+          'Cada uno edita <b>su copia</b>. Ana quita el botón «Contacto»; Luis lo pinta de verde. El CMS todavía no sabe nada: se da por hecho que no habrá conflicto, de ahí «optimista».',
+          'Ana guarda primero, con la condición <code>version = 7</code>. Comprobar la versión y escribir van en una sola sentencia (<b>atómico</b>): nadie puede colarse entre la comprobación y la escritura. Se cumple → 1 fila → la página pasa a <b>v8</b>, sin «Contacto».',
+          'Luis guarda con <code>version = 7</code>, pero ya es 8 → <b>0 filas → 409</b> (el conflicto se <b>detecta</b> al escribir, no se evita antes). Su copia está <b>obsoleta</b>: edita un botón que ya no existe. Sin versión, su guardado habría sobrescrito la página entera y <b>resucitado</b> el botón que Ana quitó (<i>lost update</i>).',
+          'Luis recarga la v8 y decide con el estado real (aquí, ya no hay botón que pintar). Coste: solo el que pierde repite trabajo (<b>reintento</b>; si es automático, con <b>backoff exponencial</b>), y sin conflicto nadie espera (<b>baja latencia</b>). Por eso conviene con <b>baja contención</b>: conflictos raros.'] },
       mix: { code: `UPDATE productos\n  SET reservado = true, reservado_por = 42\n  WHERE id = 100 AND reservado = false;\n-- affected_rows = 1 → reserva OK\n-- affected_rows = 0 → otro ya lo reservó`,
         m: [{ f: 0, t: 1, l: 'UPDATE … WHERE reservado=false', s: 0 }, { f: 1, t: 0, l: '1 fila ✓', s: 1, c: 'ok' }, { f: 2, t: 1, l: 'UPDATE … WHERE reservado=false', s: 2 }, { f: 1, t: 2, l: '0 filas → «ya lo compraron»', s: 2, c: 'bad' }],
         st: [['', 'reservado=false', ''], ['✓', 'reservado=true', ''], ['✓', 'reservado=true', '✗']],
-        c: ['Ana lanza <b>una sola sentencia atómica</b>: sin BEGIN/COMMIT y sin SELECT previo.', 'La condición <code>reservado = false</code> se cumple → 1 fila → reservado.', 'La misma sentencia de Luis ya no cumple la condición → 0 filas. Es simple y rapidísimo (Wallapop).'] },
-      soft: { code: `SETNX reserva:habitacion:42 usuario:12345\nEXPIRE reserva:habitacion:42 900   # 15 min\n# (equivalente: SET key val NX EX 900)\n# pago OK → DEL reserva:habitacion:42\n# sin pago → expira sola`,
+        c: ['Ana lanza <b>una sola sentencia</b>: sin BEGIN/COMMIT y sin SELECT previo. Comprobar <code>reservado = false</code> y marcarlo es indivisible (<b>atómico</b>) y cuesta una sola ida y vuelta a la BD (<b>baja latencia</b>).', 'La condición <code>reservado = false</code> se cumple → 1 fila → reservado. La BD solo bloquea la fila durante esa sentencia: microsegundos, no toda una transacción (<b>overhead</b> mínimo).', 'La misma sentencia de Luis ya no cumple la condición → 0 filas, al instante. Es simple y rapidísimo (<b>throughput alto</b>, sin riesgo de <b>deadlock</b>: no hay transacción larga). Wallapop.'] },
+      soft: { code: `SETNX reserva:habitacion:42 usuario:12345\nEXPIRE reserva:habitacion:42 900   # 15 min\n# mejor (atómico): SET key val NX EX 900\n# pago OK → DEL reserva:habitacion:42\n# sin pago → expira sola`,
         m: [{ f: 0, t: 1, l: 'SETNX reserva:hab:42 + EXPIRE 900', s: 0 }, { f: 1, t: 0, l: '1 → hold 15 min ✓', s: 0, c: 'ok' }, { f: 2, t: 1, l: 'SETNX reserva:hab:42', s: 1 }, { f: 1, t: 2, l: '0 → ocupada', s: 1, c: 'bad' }, { f: 1, l: 'TTL expira (Ana no pagó)', s: 2 }, { f: 2, t: 1, l: 'SETNX → 1 ✓', s: 3, c: 'ok' }],
         st: [['hold', 'key (TTL 900)', ''], ['hold', 'key (TTL 612)', '✗'], ['…', '(sin key)', ''], ['', 'key Luis', '✓ hold']],
-        c: ['Ana selecciona la habitación: Redis crea la reserva <b>solo si no existe</b> (NX) con un TTL de 15 min.', 'Luis lo intenta: la clave existe → 0 → ocupada.', 'Ana no paga: el <b>TTL expira</b> y la reserva se libera sola, sin intervención humana.', 'Luis ya puede reservar. Nadie bloquea el inventario indefinidamente (Booking/Airbnb).'] }
+        c: ['Ana selecciona la habitación: Redis crea la reserva <b>solo si no existe</b> (NX). Comprobar «¿existe?» y crear la clave es una sola operación indivisible (<b>atómico</b>): Redis ejecuta cada comando entero antes del siguiente, así que dos usuarios nunca pueden crear la misma reserva. Lleva un TTL de 15 min. Ojo: <code>SETNX</code> + <code>EXPIRE</code> son dos comandos; <code>SET … NX EX 900</code> hace las dos cosas de forma atómica (si el cliente cae entre ambos, la clave se quedaría sin caducidad).', 'Luis lo intenta: la clave existe → 0 → ocupada. La respuesta es inmediata, sin cola ni espera (<b>baja latencia</b>: Redis trabaja en memoria y, a diferencia del pesimista, no hace esperar).', 'Ana no paga: el <b>TTL expira</b> y la reserva se libera sola, sin intervención humana ni proceso de limpieza (<b>caducidad automática</b>).', 'Luis ya puede reservar. Nadie bloquea el inventario indefinidamente: el TTL evita reservas «huérfanas» si un cliente desaparece (<b>disponibilidad</b> del inventario). Booking/Airbnb.'] }
     };
-    let k = 'pes', stp; const draw = i => { $('.seq', sim).innerHTML = seqSVG(L, D[k].m, i, D[k].st); $('.code', sim).textContent = D[k].code; $('.cap', sim).innerHTML = `<b>Paso ${i + 1}.</b> ${D[k].c[i]}`; };
+    let k = 'pes', stp; const draw = i => { $('.seq', sim).innerHTML = D[k].L ? raceSVG(D[k].L, D[k], i) : seqSVG(L, D[k].m, i, D[k].st); $('.code', sim).textContent = D[k].code; $('.cap', sim).innerHTML = `<b>Paso ${i + 1}.</b> ${D[k].c[i]}`; };
     const init = () => { stp && stp.stop(); stp = stepper($('.bar', sim), D[k].c.length, draw); };
     onSeg(sim, 'str', v => { k = v; init(); }); init();
 
