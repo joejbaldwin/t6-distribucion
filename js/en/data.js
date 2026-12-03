@@ -48,7 +48,7 @@ T6.tables = {
   ].map(([name, how, rows, problem, example]) => `<div class="cmpc"><h5>${name}</h5><div class="how">${how}</div>
     ${rows.map(([k, v], i) => `<div class="cmpr"><span>${['Distribution', 'Range queries', 'Hotspots', 'Rebalancing'][i]}</span><b class="${k}">${{ ok: '✓ ', bad: '✘ ', mid: '~ ' }[k] || ''}${v}</b></div>`).join('')}
     <div class="prob"><span>Problem</span>${problem}</div><div class="exm">E.g.: ${example}</div></div>`).join('')}</div>`,
-  replDB: `<div class="tbl"><table><tr><th>Aspect</th><th>Redis</th><th>MongoDB</th><th>Cassandra</th></tr>
+  replDB: `<div class="tbl"><table class="dbcmp"><colgroup><col><col class="r"><col class="m"><col class="c"></colgroup><tr><th>Aspect</th><th class="db r"><span class="dblogo r"></span>Redis</th><th class="db m"><span class="dblogo m"></span>MongoDB</th><th class="db c"><span class="dblogo c"></span>Cassandra</th></tr>
     <tr><td>Model</td><td>Primary/Replica (async)</td><td>Replica Set (primary + replicas)</td><td>Peer-to-peer (no primary)</td></tr>
     <tr><td>Writes</td><td>Primary only</td><td>Primary only</td><td>Any node (coordinator)</td></tr>
     <tr><td>Reads</td><td>Primary or replicas</td><td>Primary or replicas (configurable)</td><td>Any node</td></tr>

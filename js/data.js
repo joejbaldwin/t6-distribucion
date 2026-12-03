@@ -48,7 +48,7 @@ T6.tables = {
   ].map(([name, how, rows, problem, example]) => `<div class="cmpc"><h5>${name}</h5><div class="how">${how}</div>
     ${rows.map(([k, v], i) => `<div class="cmpr"><span>${['Distribución', 'Consultas por rango', 'Hotspots', 'Rebalanceo'][i]}</span><b class="${k}">${{ ok: '✓ ', bad: '✘ ', mid: '~ ' }[k] || ''}${v}</b></div>`).join('')}
     <div class="prob"><span>Problema</span>${problem}</div><div class="exm">Ej.: ${example}</div></div>`).join('')}</div>`,
-  replDB: `<div class="tbl"><table><tr><th>Aspecto</th><th>Redis</th><th>MongoDB</th><th>Cassandra</th></tr>
+  replDB: `<div class="tbl"><table class="dbcmp"><colgroup><col><col class="r"><col class="m"><col class="c"></colgroup><tr><th>Aspecto</th><th class="db r"><span class="dblogo r"></span>Redis</th><th class="db m"><span class="dblogo m"></span>MongoDB</th><th class="db c"><span class="dblogo c"></span>Cassandra</th></tr>
     <tr><td>Modelo</td><td>Primario/Réplica (async)</td><td>Replica Set (primario + réplicas)</td><td>Peer-to-peer (sin primario)</td></tr>
     <tr><td>Escritura</td><td>Solo primario</td><td>Solo primario</td><td>Cualquier nodo (coordinador)</td></tr>
     <tr><td>Lectura</td><td>Primario o réplicas</td><td>Primario o réplicas (configurable)</td><td>Cualquier nodo</td></tr>

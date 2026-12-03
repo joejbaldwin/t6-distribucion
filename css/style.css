@@ -541,3 +541,18 @@ table.mini td.pend { background: var(--warnl); font-weight: 700; }
 /* key phrase inside a station's intro sentence (e.g. 2PC: «… juntas») */
 .one mark.key { background: color-mix(in srgb, var(--warn) 24%, transparent); color: inherit; padding: 1px 5px; border-radius: 5px; }
 .one mark.key b { color: var(--warn); font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* S1 replication table: one colour per database column, with its logo */
+:root { --redis: #d92b21; --mongo: #15803d; --cass: #1d6fc4; }
+@media (prefers-color-scheme: dark) { :root { --redis: #f87171; --mongo: #4ade80; --cass: #38bdf8; } }
+table.dbcmp col.r { --c: var(--redis); } table.dbcmp col.m { --c: var(--mongo); } table.dbcmp col.c { --c: var(--cass); }
+table.dbcmp col.r, table.dbcmp col.m, table.dbcmp col.c { background: color-mix(in srgb, var(--c) 9%, transparent); }
+table.dbcmp th.db { --c: var(--ink); color: var(--c); font-size: 13.5px; letter-spacing: .02em; border-top: 3px solid var(--c); background: color-mix(in srgb, var(--c) 16%, var(--panel2)); white-space: nowrap; }
+table.dbcmp th.r { --c: var(--redis); } table.dbcmp th.m { --c: var(--mongo); } table.dbcmp th.c { --c: var(--cass); }
+table.dbcmp tr > td:nth-child(2) { border-left: 2px solid color-mix(in srgb, var(--redis) 45%, transparent); }
+table.dbcmp tr > td:nth-child(3) { border-left: 2px solid color-mix(in srgb, var(--mongo) 45%, transparent); }
+table.dbcmp tr > td:nth-child(4) { border-left: 2px solid color-mix(in srgb, var(--cass) 45%, transparent); }
+.dblogo { display: inline-block; width: 18px; height: 18px; margin-right: 7px; vertical-align: -4px; background: var(--c); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.dblogo.r { -webkit-mask-image: url(../img/redis.svg); mask-image: url(../img/redis.svg); }
+.dblogo.m { -webkit-mask-image: url(../img/mongodb.svg); mask-image: url(../img/mongodb.svg); }
+.dblogo.c { -webkit-mask-image: url(../img/apachecassandra.svg); mask-image: url(../img/apachecassandra.svg); }
