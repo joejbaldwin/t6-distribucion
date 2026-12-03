@@ -94,8 +94,8 @@ CREATE TABLE IF NOT EXISTS pedidos (usuario TEXT, id UUID, producto TEXT, total 
         <div class="fbox cn" data-n="1">cassandra1<small>rack1 · coordinator and replica</small><span class="acks"></span></div>
         <div class="ccol">${[2, 3].map(k => `<div class="fbox cn can" data-n="${k}" role="button" tabindex="0" aria-pressed="false">cassandra${k}<small>rack${k} · replica</small><span class="kill"></span></div>`).join('')}</div></div>
       <pre class="term cout"></pre></div>
-    ${lookBox('With all 3 nodes up, everything works at any level. Stop one node: ONE and QUORUM still work, ALL fails with <code>Unavailable</code>. Stop two: only ONE works.')}
-    ${whyBox('With RF = 3, ONE asks for 1 replica, QUORUM asks for <b>⌊3/2⌋+1 = 2</b> and ALL for all 3. The coordinator sends the operation to every live replica, but only waits for the number of replies the level requires.')}
+    ${lookBox('With all 3 nodes up, everything works at any level. Stop one node: ONE and QUORUM still work, ALL fails with <code>Unavailable</code>. Stop two: only ONE works. Compare INSERT and SELECT at the same level: the INSERT goes out to every replica; a SELECT at ONE never leaves cassandra1.')}
+    ${whyBox('With RF = 3, ONE asks for 1 replica, QUORUM asks for <b>⌊3/2⌋+1 = 2</b> and ALL for all 3. <b>INSERT:</b> the coordinator sends the write to <b>every</b> replica in parallel, whatever the level; the level only decides how many acknowledgements it waits for before replying. <b>SELECT:</b> it only contacts <b>as many replicas as the level requires</b>. It asks the fastest one according to the snitch (here cassandra1 itself, which is also a replica) for the data, and the others for a <i>digest</i> (a hash) to compare.')}
     ${trapBox('<code>CONSISTENCY</code> is a <b>cqlsh</b> command, not a CQL one: it sets the level for the following statements in the session.')}`)}
 
   ${lstep('p4', 4, 'Report: verify and document', `<div class="tiny t3" style="margin-bottom:8px">The Step 4 questions. The lab's reflection questions are just below.</div>
@@ -259,7 +259,10 @@ CREATE TABLE IF NOT EXISTS pedidos (usuario TEXT, id UUID, producto TEXT, total 
           return; }
         let acks = 1; ack.textContent = `replies ${acks}/${cl}`; let fin;
         const done = new Promise(r => fin = r); if (acks >= cl) fin();
-        alive.filter(k => k !== 1).forEach((k, j) => travel(N(1), N(k), { label: op === 'w' ? 'write' : 'read', delay: j * 220, ms: 850, soft: true, sound: j ? false : 'send' })
+        /* INSERT: to every live replica in parallel. SELECT: only as many as the level needs; cassandra1 (the closest) reads the data locally and asks the others for a digest */
+        const others = alive.filter(k => k !== 1), targets = op === 'w' ? others : others.slice(0, cl - 1);
+        if (op === 'r') N(1).animate([{ boxShadow: '0 0 0 0 var(--ok)' }, { boxShadow: '0 0 0 10px transparent' }], { duration: 700 });
+        targets.forEach((k, j) => travel(N(1), N(k), { label: op === 'w' ? 'write' : 'digest', delay: j * 220, ms: 850, soft: true, sound: j ? false : 'send' })
           .then(() => travel(N(k), N(1), { label: 'ok', color: 'var(--ok)', ms: 850, soft: true, sound: false })).then(() => { acks++; ack.textContent = `replies ${acks}/${cl}`; if (acks >= cl) fin(); }));
         await done; await travel(N(1), cq, { label: 'OK', color: 'var(--ok)', sound: 'ok', ms: 850, soft: true });
         termAdd(out, P, stmt, op === 'w' ? '' : ` usuario | producto | total\n---------+----------+-------\n${u[0].padStart(8)} | ${u[1].padEnd(8)} | ${u[2]}\n\n(1 rows)`, 'ok');
